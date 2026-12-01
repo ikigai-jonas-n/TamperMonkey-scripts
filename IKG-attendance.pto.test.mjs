@@ -77,6 +77,53 @@ describe("summarizeEntitlements", () => {
     const [row] = summarize([withCarry]);
     assert.deepEqual([row.carryoverRemaining, row.expiresOn, row.expiryCue], [2, "2026-10-05", "urgent"]);
   });
+  test("entitlement with rollovers uses full Deel allowance and tracks carryover usage", () => {
+    const withRollover = ent(
+      "p-annual",
+      "Annual Leave - Taiwan",
+      "BUSINESS_DAY",
+      "2026-12-01",
+      "2027-11-30",
+      { totalEntitlements: "18.00", allowance: "25.00", balanceAdjusted: "0.00", used: "7.00", available: "18.00", approved: "7.00" },
+      {
+        rollovers: [{ amount: "7.00", eventType: "ROLLOVER_ADJUSTMENT", expirationDate: null, rolloverTrackingPeriod: "2025-12-01" }],
+        carryoverSummary: [
+          {
+            totals: { totalCarryover: 7, totalUsed: 7, totalRemaining: 0, totalExpired: 0 },
+            carryovers: [{ rolloverTrackingPeriod: "2025-12-01", amount: 7, used: 7, remaining: 0, expired: 0 }],
+          },
+        ],
+      },
+    );
+    const [row] = summarize([withRollover], "2026-12-01");
+    assert.deepEqual(
+      [row.allowance, row.total, row.used, row.available, row.usedPct, row.carryoverTotal, row.carryoverUsed, row.carryoverRemaining, row.expiresOn],
+      [25, 18, 7, 18, 7 / 25, 7, 7, 0, "2027-11-30"],
+    );
+  });
+  test("rollovers fallback before carryover-summary sync adds rollover to allowance and keeps remaining when expirationDate is null", () => {
+    const noSummary = ent(
+      "p-annual",
+      "Annual Leave - Taiwan",
+      "BUSINESS_DAY",
+      "2026-12-01",
+      "2027-11-30",
+      { totalEntitlements: "18.00", used: "2.00", available: "23.00" },
+      { rollovers: [{ amount: "7.00", eventType: "ROLLOVER_ADJUSTMENT", expirationDate: null }] },
+    );
+    const [row] = summarize([noSummary], "2026-12-01");
+    assert.deepEqual(
+      [row.allowance, row.usedPct, row.carryoverTotal, row.carryoverUsed, row.carryoverRemaining, row.carryoverExpiresOn, row.expiresOn],
+      [25, 2 / 25, 7, 2, 5, null, "2027-11-30"],
+    );
+  });
+  test("pickCarryoverSyncTargets selects active period rows with rollovers missing carryoverSummary", () => {
+    const oldRow = ent("p-annual", "Annual Leave - Taiwan", "BUSINESS_DAY", "2025-12-01", "2026-11-30", { totalEntitlements: "17.00" }, { rollovers: [{ amount: "2.00" }] });
+    const activeNeedsSync = ent("p-annual", "Annual Leave - Taiwan", "BUSINESS_DAY", "2026-12-01", "2027-11-30", { totalEntitlements: "18.00", allowance: "25.00" }, { rollovers: [{ amount: "7.00" }] });
+    const noRollover = ent("p-sick", "Sick Leave - Taiwan", "HOUR", "2026-01-01", "2026-12-31", { totalEntitlements: "240.00", allowance: "240.00" });
+    const targets = R.pickCarryoverSyncTargets([oldRow, activeNeedsSync, noRollover], "2026-12-01");
+    assert.deepEqual(targets.map((t) => t.id), [activeNeedsSync.id]);
+  });
 });
 
 describe("expiry cue and hero", () => {

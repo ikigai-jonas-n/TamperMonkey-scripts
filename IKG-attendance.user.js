@@ -1,7 +1,7 @@
 // ==UserScript==
-    // @name         [7.153] IKG Attendance Pro (Autopilot & Alarms)
+    // @name         [7.154] IKG Attendance Pro (Autopilot & Alarms)
     // @namespace    http://tampermonkey.net/
-    // @version      7.153
+    // @version      7.154
     // @updateURL    https://gist.githubusercontent.com/ikigai-jonas-n/f532c3a6c1b3cdeb7d6bbbfba3ecfd0e/raw/IKG-attendance.user.js
     // @downloadURL  https://gist.githubusercontent.com/ikigai-jonas-n/f532c3a6c1b3cdeb7d6bbbfba3ecfd0e/raw/IKG-attendance.user.js
     // @description  Full Auto-Login, Keep-Alive Token, GCal/Mac Alarms, Deel PTO Sync, and Modern UI.
@@ -1625,14 +1625,94 @@
           return current || started.sort((a, b) => ymdOf(b.trackingPeriod).localeCompare(ymdOf(a.trackingPeriod)))[0] || null;
         };
 
-        const carryoverOf = (row) => {
-          const live = (row.carryoverSummary || [])
-            .flatMap((s) => s.carryovers || [])
-            .filter((c) => amountOf(c.remaining) > 0 && c.expirationDate);
+        const carryoverOf = (row, used = 0, expired = 0) => {
+          const summaries = Array.isArray(row.carryoverSummary) ? row.carryoverSummary : [];
+          const summaryEntries = summaries.flatMap((s) => s.carryovers || []);
+          const rollovers = Array.isArray(row.rollovers) ? row.rollovers : [];
+          const rolloverTotal = rollovers.reduce((sum, r) => sum + (amountOf(r.amount) ?? 0), 0);
+
+          if (summaries.length > 0) {
+            const total = summaries.reduce(
+              (sum, s) =>
+                sum +
+                (amountOf(s?.totals?.totalCarryover) ??
+                  (s.carryovers || []).reduce((cs, c) => cs + (amountOf(c.amount) ?? 0), 0)),
+              0,
+            );
+            const sumUsed = summaries.reduce(
+              (sum, s) =>
+                sum +
+                (amountOf(s?.totals?.totalUsed) ??
+                  (s.carryovers || []).reduce((cs, c) => cs + (amountOf(c.used) ?? 0), 0)),
+              0,
+            );
+            const sumExpired = summaries.reduce(
+              (sum, s) =>
+                sum +
+                (amountOf(s?.totals?.totalExpired) ??
+                  (s.carryovers || []).reduce((cs, c) => cs + (amountOf(c.expired) ?? 0), 0)),
+              0,
+            );
+            const entryRemaining = summaryEntries.reduce((sum, c) => sum + Math.max(0, amountOf(c.remaining) ?? 0), 0);
+            const totalsRemaining = summaries.reduce((sum, s) => sum + Math.max(0, amountOf(s?.totals?.totalRemaining) ?? 0), 0);
+            const remaining = summaryEntries.length > 0 ? entryRemaining : totalsRemaining;
+            const liveWithExp = summaryEntries.filter((c) => (amountOf(c.remaining) ?? 0) > 0 && c.expirationDate);
+            const rolloverWithExp = rollovers.filter((r) => r.expirationDate && (amountOf(r.amount) ?? 0) > 0);
+            const expiresOn =
+              remaining > 0
+                ? liveWithExp.map((c) => ymdOf(c.expirationDate)).sort()[0] ||
+                  rolloverWithExp.map((r) => ymdOf(r.expirationDate)).sort()[0] ||
+                  null
+                : null;
+            return {
+              total: total || rolloverTotal,
+              used: sumUsed,
+              remaining,
+              expired: sumExpired,
+              expiresOn,
+            };
+          }
+
+          // Fallback when carryover-summary hasn't been synced yet: Deel consumes carryover FIFO before new accrual
+          const expiredRollover = (Array.isArray(row.expiredRollovers) ? row.expiredRollovers : []).reduce(
+            (sum, r) => sum + (amountOf(r.amount) ?? 0),
+            0,
+          );
+          if (rolloverTotal <= 0 && expiredRollover <= 0) {
+            return { total: 0, used: 0, remaining: 0, expired: 0, expiresOn: null };
+          }
+          const estExpired = Math.min(rolloverTotal, expiredRollover || expired);
+          const estUsed = Math.min(Math.max(0, rolloverTotal - estExpired), Math.max(0, used));
+          const estRemaining = Math.max(0, rolloverTotal - estExpired - estUsed);
+          const expiresOn =
+            estRemaining > 0
+              ? rollovers
+                  .filter((r) => r.expirationDate && (amountOf(r.amount) ?? 0) > 0)
+                  .map((r) => ymdOf(r.expirationDate))
+                  .sort()[0] || null
+              : null;
           return {
-            remaining: live.reduce((sum, c) => sum + amountOf(c.remaining), 0),
-            expiresOn: live.map((c) => ymdOf(c.expirationDate)).sort()[0] || null,
+            total: rolloverTotal,
+            used: estUsed,
+            remaining: estRemaining,
+            expired: estExpired,
+            expiresOn,
           };
+        };
+
+        const pickCarryoverSyncTargets = (rows, todayStr) => {
+          const visible = (rows || []).filter((r) => r?.Policy && !r.Policy.hideBalances);
+          const byPolicy = visible.reduce((acc, r) => acc.set(r.Policy.id, [...(acc.get(r.Policy.id) || []), r]), new Map());
+          return [...byPolicy.values()]
+            .map((policyRows) => pickCurrentPeriod(policyRows, todayStr))
+            .filter(
+              (r) =>
+                r &&
+                (!Array.isArray(r.carryoverSummary) || r.carryoverSummary.length === 0) &&
+                ((Array.isArray(r.rollovers) && r.rollovers.length > 0) ||
+                  (Array.isArray(r.expiredRollovers) && r.expiredRollovers.length > 0) ||
+                  (amountOf(r.allowance) ?? 0) > (amountOf(r.totalEntitlements) ?? 0) + (amountOf(r.balanceAdjusted) ?? 0)),
+            );
         };
 
         const expiryCueOf = (available, daysLeft) => {
@@ -1649,10 +1729,11 @@
           const total = amountOf(row.totalEntitlements) ?? 0;
           const adjusted = amountOf(row.balanceAdjusted) ?? 0;
           const used = amountOf(row.used) ?? 0;
-          const allowance = total + adjusted;
-          const hasBar = allowance > 0;
+          const expired = amountOf(row.expired) ?? 0;
           const periodEnd = ymdOf(row.trackingPeriodEndDate);
-          const carry = carryoverOf(row);
+          const carry = carryoverOf(row, used, expired);
+          const allowance = amountOf(row.allowance) ?? (total + carry.total + adjusted);
+          const hasBar = allowance > 0;
           const expiresOn = carry.expiresOn && carry.expiresOn < periodEnd ? carry.expiresOn : periodEnd;
           const daysUntilExpiry = daysBetween(todayStr, expiresOn);
           return Object.freeze({
@@ -1663,13 +1744,17 @@
             usedPct: hasBar ? Math.min(1, Math.max(0, used / allowance)) : 0,
             requested: amountOf(row.requested) ?? 0,
             approved: amountOf(row.approved) ?? 0,
-            expired: amountOf(row.expired) ?? 0,
+            expired,
             periodStart: ymdOf(row.trackingPeriod),
             periodEnd,
             daysEquivalent: isHourUnit(unit) ? available / FULL_PTO_HRS : null,
             isNegative: available < 0,
             isAccrual: (amountOf(row.accrualAmount) ?? 0) > 0 || !!row.isAwaitingAccrual,
+            carryoverTotal: carry.total,
+            carryoverUsed: carry.used,
             carryoverRemaining: carry.remaining,
+            carryoverExpired: carry.expired,
+            carryoverExpiresOn: carry.expiresOn,
             expiresOn,
             daysUntilExpiry,
             expiryCue: expiryCueOf(available, daysUntilExpiry),
@@ -2302,7 +2387,7 @@
           computeDaySchedule, gradeDay, isGoalMet, formatWindow,
           normalizeGasType, normalizeGasTime, normalizeGasDate, normalizeReviewStatus,
           parseGasEnvelope, classifyGasPunches, resolvePunches,
-          summarizeEntitlements, pickHeroBalance, formatAmount, formatBalance, groupPtoRequests,
+          summarizeEntitlements, pickCarryoverSyncTargets, pickHeroBalance, formatAmount, formatBalance, groupPtoRequests, ymdOf,
           toOvertimeItem, groupOvertimeRequests,
         });
       })();
@@ -2682,7 +2767,24 @@
       const syncDeelBalances = async (fetchDeel, profileId) => {
         try {
           const payload = await fetchDeel(`time_offs/profile/${profileId}/entitlements`);
-          localStorage.setItem(DEEL_BALANCES_KEY, JSON.stringify({ syncedAt: Date.now(), entitlements: payload?.entitlements || [] }));
+          const entitlements = payload?.entitlements || [];
+          const targets = IkgWorkRules.pickCarryoverSyncTargets(entitlements, toYMD(new Date()));
+          await Promise.all(
+            targets.map(async (row) => {
+              try {
+                const tp = IkgWorkRules.ymdOf(row.trackingPeriod);
+                const summary = await fetchDeel(
+                  `time_offs/profile/${profileId}/carryover-summary?policyUid=${encodeURIComponent(row.Policy.id)}&trackingPeriod=${encodeURIComponent(tp)}`,
+                );
+                if (Array.isArray(summary?.allowances)) {
+                  row.carryoverSummary = summary.allowances;
+                }
+              } catch (err) {
+                IkgLog.warn(`Carryover summary unavailable for ${row.Policy?.name || row.Policy?.id}`, err?.status ?? err);
+              }
+            }),
+          );
+          localStorage.setItem(DEEL_BALANCES_KEY, JSON.stringify({ syncedAt: Date.now(), entitlements }));
         } catch (e) {
           IkgLog.warn("Deel balances unavailable; keeping last synced balances", e?.status ?? e);
         }
@@ -5047,15 +5149,30 @@
 
       const balanceTooltip = (b, booked, pending) => {
         const amt = (n) => IkgWorkRules.formatBalance(n, b.unit);
+        const allowanceParts = [
+          b.carryoverTotal > 0 ? `+ ${amt(b.carryoverTotal)} carryover` : "",
+          b.adjusted ? `adjusted ${amt(b.adjusted)}` : "",
+        ].filter(Boolean);
+        const allowanceLine = b.hasBar
+          ? allowanceParts.length
+            ? `Allowance ${amt(b.allowance)} (${amt(b.total)} ${allowanceParts.join(", ")})`
+            : `Allowance ${amt(b.allowance)}`
+          : "";
+        const carryoverLine =
+          b.carryoverRemaining > 0
+            ? `Carryover ${amt(b.carryoverRemaining)} left${b.carryoverTotal > b.carryoverRemaining ? ` of ${amt(b.carryoverTotal)}` : ""}${b.carryoverExpiresOn ? `, expires ${formatYmd(b.carryoverExpiresOn, true)}` : ""}`
+            : b.carryoverTotal > 0
+              ? `Carryover ${amt(b.carryoverTotal)} (${amt(b.carryoverUsed)} used${b.carryoverExpired > 0 ? `, ${amt(b.carryoverExpired)} expired` : ""}, 0 left)`
+              : "";
         return [
           b.fullName,
           `Left ${amt(b.available)} (Deel's balance)${b.isNegative ? " · overdrawn" : ""}`,
-          b.hasBar ? `Allowance ${amt(b.total)}${b.adjusted ? `, adjusted ${amt(b.adjusted)} → ${amt(b.allowance)}` : ""}` : "",
-          `Used ${amt(b.used)}`,
+          allowanceLine,
+          `Used ${amt(b.used)}${b.carryoverUsed > 0 ? ` (${amt(b.carryoverUsed)} from carryover)` : ""}`,
           booked > 0 ? `Booked ahead ${amt(booked)}` : "",
           pending > 0 ? `Awaiting approval ${amt(pending)}` : "",
           b.expired > 0 ? `Expired ${amt(b.expired)}` : "",
-          b.carryoverRemaining > 0 ? `Carryover ${amt(b.carryoverRemaining)}, expires ${formatYmd(b.expiresOn, true)}` : "",
+          carryoverLine,
           b.isAccrual ? "Accrues over time" : "",
           `Period ${formatYmd(b.periodStart, true)} – ${formatYmd(b.periodEnd, true)}`,
         ].filter(Boolean).join("\n");
@@ -5068,6 +5185,11 @@
       const barHtml = (b) =>
         `<span class="ikg-pto-bar${b.hasBar ? "" : " ikg-pto-bar--none"}"><span style="width:${Math.round(b.usedPct * 100)}%"></span></span>`;
       const usedText = (b) => (b.hasBar ? `${IkgWorkRules.formatAmount(b.used)} of ${IkgWorkRules.formatAmount(b.allowance)} used` : `${IkgWorkRules.formatAmount(b.used)} used`);
+      const carryoverSubText = (b) => {
+        if (b.carryoverRemaining > 0) return `${IkgWorkRules.formatBalance(b.carryoverRemaining, b.unit)} carryover left`;
+        if (b.carryoverTotal > 0) return `+${IkgWorkRules.formatBalance(b.carryoverTotal, b.unit)} carryover`;
+        return "";
+      };
       const aheadText = (b, booked, pending) =>
         [booked > 0 ? `${IkgWorkRules.formatBalance(booked, b.unit)} booked` : "", pending > 0 ? `${IkgWorkRules.formatBalance(pending, b.unit)} pending` : ""]
           .filter(Boolean)
@@ -5078,7 +5200,7 @@
           <div class="ikg-pto-hero-top"><span class="ikg-pto-hero-name">${IkgWorkRules.ptoKindOf(b.fullName).icon} ${escapeAttr(b.name)}</span>${expiryHtml(b)}</div>
           <div class="ikg-pto-hero-num${b.isNegative ? " is-negative" : ""}">${IkgWorkRules.formatBalance(b.available, b.unit)}<small> left${b.daysEquivalent !== null ? ` · ≈${IkgWorkRules.formatAmount(b.daysEquivalent)} d` : ""}</small></div>
           ${barHtml(b)}
-          <div class="ikg-pto-sub">${[usedText(b), aheadText(b, booked, pending)].filter(Boolean).join(" · ")}</div>
+          <div class="ikg-pto-sub">${[usedText(b), carryoverSubText(b), aheadText(b, booked, pending)].filter(Boolean).join(" · ")}</div>
         </section>`;
 
       const balanceRowHtml = (b, booked, pending) => `
@@ -5086,7 +5208,7 @@
           <span class="ikg-pto-row-name">${IkgWorkRules.ptoKindOf(b.fullName).icon} ${escapeAttr(balanceRowName(b.name))}</span>
           <span class="ikg-pto-row-num${b.isNegative ? " is-negative" : ""}">${IkgWorkRules.formatBalance(b.available, b.unit)}${b.daysEquivalent !== null ? `<small>≈${IkgWorkRules.formatAmount(b.daysEquivalent)} d</small>` : ""}</span>
           ${barHtml(b)}
-          <span class="ikg-pto-row-used">${[usedText(b), aheadText(b, booked, pending)].filter(Boolean).join(" · ")}</span>
+          <span class="ikg-pto-row-used">${[usedText(b), carryoverSubText(b), aheadText(b, booked, pending)].filter(Boolean).join(" · ")}</span>
           ${expiryHtml(b)}
         </div>`;
 
@@ -7316,16 +7438,39 @@
                                     <div style="font-size:13px; color:var(--text-muted);">Release notes, punctuality rules, and feature updates for IKG Attendance Pro.</div>
                                 </div>
 
-                                <div class="ikg-card" style="border-left: 4px solid var(--ot); padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+                                <div class="ikg-card" style="border-left: 4px solid var(--pto); padding: 24px; display: flex; flex-direction: column; gap: 16px;">
                                     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 14px;">
                                         <div>
                                             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
                                                 <span style="font-family: monospace; font-weight: 800; font-size: 18px; color: var(--text-main); background: var(--bg-elevated); padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border);">${SCRIPT_VER}</span>
                                                 <span style="font-size: 10px; font-weight: 700; color: #fff; background: var(--success); padding: 3px 8px; border-radius: 12px; letter-spacing: 0.5px;">LATEST</span>
                                             </div>
-                                            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">Descriptive Calendar Tooltips &amp; Clean Description Hover for PTO &amp; Overtime</h3>
+                                            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">Accurate PTO Carryover Allowance &amp; Rollover Summary Sync</h3>
                                         </div>
                                         <div style="font-size: 12px; color: var(--text-muted); font-family: monospace;">Current Release</div>
+                                    </div>
+
+                                    <div style="display: flex; flex-direction: column; gap: 16px; font-size: 13px; line-height: 1.6; color: var(--text-main);">
+                                        <div>
+                                            <div style="font-size: 12px; font-weight: 700; color: var(--pto); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">🏝️ PTO Carryover &amp; Allowance Math</div>
+                                            <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px;">
+                                                <li><b>Full Allowance Calculation:</b> Uses Deel's true total <code>allowance</code> (or sums <code>totalEntitlements + rollovers + balanceAdjusted</code>) so progress bars and usage text reflect carried-over leave instead of annual base accrual alone.</li>
+                                                <li><b>Carryover Summary Sync:</b> Automatically fetches Deel's <code>carryover-summary</code> endpoint for policies with rollovers to track exact carryover totals, used days, remaining balance, and expiration dates.</li>
+                                                <li><b>Rollovers Without Expiration Date:</b> Preserves carryover balances for manual rollover adjustments where <code>expirationDate</code> is <code>null</code>, instead of dropping them or misattributing the period end date as carryover expiry.</li>
+                                            </ul>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="ikg-card" style="border-left: 4px solid var(--border); padding: 24px; display: flex; flex-direction: column; gap: 16px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; border-bottom: 1px solid var(--border); padding-bottom: 14px;">
+                                        <div>
+                                            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                                                <span style="font-family: monospace; font-weight: 800; font-size: 18px; color: var(--text-muted); background: var(--bg-elevated); padding: 2px 10px; border-radius: 6px; border: 1px solid var(--border);">v7.153</span>
+                                            </div>
+                                            <h3 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--text-main);">Descriptive Calendar Tooltips &amp; Clean Description Hover for PTO &amp; Overtime</h3>
+                                        </div>
+                                        <div style="font-size: 12px; color: var(--text-muted); font-family: monospace;">Previous Release</div>
                                     </div>
 
                                     <div style="display: flex; flex-direction: column; gap: 16px; font-size: 13px; line-height: 1.6; color: var(--text-main);">
