@@ -60,11 +60,11 @@ The browser harness executes the complete installed-script source (not a rewritt
 - Open Dashboard → Calendar → Quick Applications. Three clear actions: missed clock-in/out, shift change, Deel leave. On narrow screens the links are easy to reach above the summary; the calendar remains scrollable.
 - Follow a missing-punch warning or day detail to the missed-punch request; a no-punches day offers correction or leave, a departure shortfall suggests partial leave only if appropriate. Pending and unsynced days do not suggest duplicate submissions.
 - PTO shows Apply for leave on Deel in both empty and synced states. Every link opens a separate tab, leaves the current dashboard intact, does not submit or auto-fill anything, and has no opener access.
-- Official portal landing menu has separate “Missed Clock In / Out Request” and “Shift Change Request” entries. Shift change starts on the first of the next month; use the menu instead of guessing deep links. On Deel use Time Off. Visit the live pages with an authorized account when verifying these destinations, without submitting anything.
+- HR Portal (Google Apps Script) landing menu has separate “Missed Clock In / Out Request” and “Shift Change Request” entries. Shift change starts on the first of the next month; use the menu instead of guessing deep links. On Deel use Time Off. Visit the live pages with an authorized account when verifying these destinations, without submitting anything.
 
 ## Reporting
 
-Use PASS for observed success, FAIL for an assertion/behavior failure, BLOCKED for missing runtime/auth/permissions, and NOT RUN for unchecked scope. Never collapse these into one checkmark. The initial Node run for Quick Applications is 358/358; two render tests independently reproduced the absent links on the old source. Initial Chromium doctor failed because the browser executable was unavailable; browser and authenticated form paths are not yet proven. No release is implied.
+Use PASS for observed success, FAIL for an assertion/behavior failure, BLOCKED for missing runtime/auth/permissions, and NOT RUN for unchecked scope. Never collapse these into one checkmark. The initial Node run for Quick Applications was 358/358; the HR Portal naming regression failed before the rename and the updated Node suite passes 359/359; two render tests independently reproduced the absent links on the old source. Initial Chromium doctor failed because the browser executable was unavailable; browser and authenticated form paths are not yet proven. No release is implied.
 
 ## PR review artifact
 

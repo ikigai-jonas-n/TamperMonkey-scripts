@@ -24,7 +24,7 @@ function registryUrl(identifier) {
   assert.equal(new URL(value).protocol, "https:");
   return value;
 }
-const portal = registryUrl("WFH_PORTAL_URL");
+const portal = registryUrl("HR_PORTAL_URL");
 const deel = registryUrl("DEEL_PORTAL_URL");
 const frozenTime = "2026-12-28T08:00:00Z";
 const missingDate = "2026-12-22";
@@ -124,6 +124,7 @@ async function exercise(width, synced) {
     for (const [label, url] of expectations) {
       const anchor = card.getByRole("link", { name: new RegExp(label) });
       assert.equal(await anchor.getAttribute("href"), url);
+      if (url === portal) assert.match(await anchor.innerText(), /HR Portal/);
       assert.equal(await anchor.getAttribute("target"), "_blank");
       assert.deepEqual((await anchor.getAttribute("rel")).split(/\s+/).sort(), ["noopener", "noreferrer"]);
       await anchor.scrollIntoViewIfNeeded();

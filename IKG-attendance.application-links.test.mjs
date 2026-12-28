@@ -10,13 +10,34 @@ const { applicationLinkHtml, applicationLinksForReason, shortfallActionHtml, app
   hasApplicationLinks ? new Function(`${escape}\n${block}\nreturn { applicationLinkHtml, applicationLinksForReason, shortfallActionHtml, applicationCardHtml, links: APPLICATION_LINKS };`)() : {};
 
 describe("Quick applications (navigation only)", () => {
-  test("both attendance requests open the known WFH portal, and leave opens Deel", () => {
-    const wfh = "https://script.google.com/a/macros/ikigai.team/s/AKfycbyFf90WKuTH_HuePNWHWx6mji5vsgOCR4-g2u8b1n9P7HBedub9YgjzzPY-cBJd9Kax/exec";
-    assert.equal(links.missed.url, wfh);
-    assert.equal(links.shift.url, wfh);
+  test("both attendance requests open the known HR Portal, and leave opens Deel", () => {
+    const hrPortal = "https://script.google.com/a/macros/ikigai.team/s/AKfycbyFf90WKuTH_HuePNWHWx6mji5vsgOCR4-g2u8b1n9P7HBedub9YgjzzPY-cBJd9Kax/exec";
+    assert.equal(links.missed.url, hrPortal);
+    assert.equal(links.shift.url, hrPortal);
     assert.equal(links.leave.url, "https://ikg.deel.team/");
     assert.match(links.shift.detail, /1st of next month/);
     assert.match(links.missed.detail, /proof/);
+  });
+  test("HR Portal is the destination name in shortcuts and attendance advice", () => {
+    assert.equal(links.missed.detail, "HR Portal · submit the time with proof");
+    assert.equal(links.shift.detail, "HR Portal · from the 1st of next month");
+    const html = applicationCardHtml();
+    assert.equal((html.match(/HR Portal/g) || []).length, 2);
+    const rules = new Function(source.slice(source.indexOf("// @@work-rules:start"), source.indexOf("// @@work-rules:end")) + "\nreturn IkgWorkRules;")();
+    const shift = rules.shiftFromLabel("09:00 ~ 18:00");
+    const schedule = rules.computeDaySchedule({ shift, ptoWindows: [], ptoHrs: 0, isFullPTO: false, eventWindows: [] });
+    const input = { isSynced: true, inHour: 9, outHour: null, schedule, shift };
+    const cases = [
+      ["missing-out", {}],
+      ["missing-in", { inHour: null, outHour: 18 }],
+      ["no-punches", { inHour: null, outHour: null }],
+      ["fix-rejected", { corrections: [{ kind: "out", status: "rejected" }] }],
+    ];
+    for (const [code, patch] of cases) {
+      const reason = rules.explainShortfall({ ...input, ...patch });
+      assert.equal(reason.code, code);
+      assert.match(reason.action, /HR Portal/);
+    }
   });
   test("uses accessible, safe new-tab anchors instead of submitting a request", () => {
     const html = applicationCardHtml();
@@ -89,7 +110,7 @@ test("PTO offers the leave portal before and after sync", () => {
 
 test("missing-attendance warnings retain the date and provide only relevant application destinations", () => {
   const date = "2026-12-22";
-  const html = renderWarnings([date], { [date]: { code: "missing-out", badge: "OUT?", action: "Submit a forgot-punch request on the WFH site" } });
+  const html = renderWarnings([date], { [date]: { code: "missing-out", badge: "OUT?", action: "Submit a forgot-punch request on the HR Portal" } });
   assert.match(html, /2026-12-22/);
   assert.match(html, /Missed Clock In \/ Out Request/);
   assert.match(html, /href="https:\/\/script\.google\.com\//);

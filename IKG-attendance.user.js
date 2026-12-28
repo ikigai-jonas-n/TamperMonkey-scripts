@@ -2075,13 +2075,13 @@
           if (!isSynced) return reason("not-synced", "SYNC?", "Attendance for this day is not synced yet", "Press Sync");
           if (corrections.some((c) => c.status === "pending")) return reason("fix-pending", "FIX ⏳", "Forgot-punch request awaiting approval — hours may change", "");
           const rejected = (!hasIn && rejectedFor("in")) || (!hasOut && rejectedFor("out"));
-          if (rejected) return reason("fix-rejected", "FIX ❌", `Forgot-${rejected.kind === "in" ? "clock-in" : "clock-out"} request rejected${rejected.note ? ` · ${rejected.note}` : ""}`, "Resubmit on the WFH site");
+          if (rejected) return reason("fix-rejected", "FIX ❌", `Forgot-${rejected.kind === "in" ? "clock-in" : "clock-out"} request rejected${rejected.note ? ` · ${rejected.note}` : ""}`, "Resubmit on the HR Portal");
           if (pendingPTO) return reason("leave-pending", "LEAVE ⏳", `${pendingPTO.type} ${pendingPTO.hours}h awaiting approval on Deel — counts once approved`, "");
           if (eventVerdict === "late-in") return reason("late-in", "LATE", `Arrived ${hhmm(inHour)} on an event day · clock in by ${hhmm(lateInDeadline(schedule))}`, "");
           if (eventVerdict === "left-early") return reason("left-early", "EARLY", `Left ${hhmm(outHour)} on a late-start event day · clock out from ${hhmm(schedule.earliestCheckout)}`, "Forgot to apply partial leave?");
-          if (hasIn && !hasOut) return reason("missing-out", "OUT?", `No clock-out after ${hhmm(inHour)}. Forgot to clock out?`, "Submit a forgot-punch request on the WFH site");
-          if (!hasIn && hasOut) return reason("missing-in", "IN?", `No clock-in before ${hhmm(outHour)}. Forgot to clock in?`, "Submit a forgot-punch request on the WFH site");
-          if (!hasIn && !hasOut) return reason("no-punches", "NO PUNCH", "No attendance. Forgot both punches, or forgot to apply leave?", "Forgot-punch request on the WFH site, or leave on Deel");
+          if (hasIn && !hasOut) return reason("missing-out", "OUT?", `No clock-out after ${hhmm(inHour)}. Forgot to clock out?`, "Submit a forgot-punch request on the HR Portal");
+          if (!hasIn && hasOut) return reason("missing-in", "IN?", `No clock-in before ${hhmm(outHour)}. Forgot to clock in?`, "Submit a forgot-punch request on the HR Portal");
+          if (!hasIn && !hasOut) return reason("no-punches", "NO PUNCH", "No attendance. Forgot both punches, or forgot to apply leave?", "Forgot-punch request on the HR Portal, or leave on Deel");
           if (isLeftEarly(schedule, outHour)) {
             const why = release ? ` (event release ${release})` : schedule.windows?.length ? " (after your PTO window)" : "";
             return reason("left-early", "EARLY", `Left ${hhmm(outHour)}, ${durLabel(schedule.earliestCheckout - outHour)} before ${hhmm(schedule.earliestCheckout)}${why}`, "Forgot to apply partial leave?");
@@ -3678,11 +3678,11 @@
 
       // @@application-links:start
       // Navigate to the official portals; do not guess undocumented form paths.
-      const WFH_PORTAL_URL = "https://script.google.com/a/macros/ikigai.team/s/AKfycbyFf90WKuTH_HuePNWHWx6mji5vsgOCR4-g2u8b1n9P7HBedub9YgjzzPY-cBJd9Kax/exec";
+      const HR_PORTAL_URL = "https://script.google.com/a/macros/ikigai.team/s/AKfycbyFf90WKuTH_HuePNWHWx6mji5vsgOCR4-g2u8b1n9P7HBedub9YgjzzPY-cBJd9Kax/exec";
       const DEEL_PORTAL_URL = "https://ikg.deel.team/";
       const APPLICATION_LINKS = Object.freeze({
-        missed: Object.freeze({ url: WFH_PORTAL_URL, label: "Missed Clock In / Out Request", detail: "WFH portal · submit the time with proof" }),
-        shift: Object.freeze({ url: WFH_PORTAL_URL, label: "Shift Change Request", detail: "WFH portal · from the 1st of next month" }),
+        missed: Object.freeze({ url: HR_PORTAL_URL, label: "Missed Clock In / Out Request", detail: "HR Portal · submit the time with proof" }),
+        shift: Object.freeze({ url: HR_PORTAL_URL, label: "Shift Change Request", detail: "HR Portal · from the 1st of next month" }),
         leave: Object.freeze({ url: DEEL_PORTAL_URL, label: "Apply for leave on Deel", detail: "Deel · Time Off" }),
       });
 
