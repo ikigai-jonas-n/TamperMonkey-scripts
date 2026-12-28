@@ -37,4 +37,4 @@ Do **not** keep using bare `git push` with the old multiple-push-URL mirror. Git
 
 - `node --test release-on-main.test.mjs`: synthetic Gist adapter, exact versions/headers, single/batched updates, retry/no-op, wrong owner/credentials, stale local/remote, API payload and raw URL, byte verification, and README parity.
 - `node verify.mjs`: entire offline gate with real browser and Node. PR verification runs this without Gist credential.
-- The workflow and API adapter are new and have not performed a real release in this draft. A successful mock or static check does not prove hosted Actions permissions, real Gist credentials, or authentication to HR services.
+- Hosted PR check 52262913487 passed all 377 Node tests, real Chromium 151 and the review artifact check. The exact Git metadata push step also succeeded in an isolated bare repo and rejected a stale push. The main-only release workflow has not performed a real release in this draft: the remaining proofs are main-write permissions, the actual Gist token and publication, and authenticated HR destinations.
