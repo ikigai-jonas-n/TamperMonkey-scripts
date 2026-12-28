@@ -1,0 +1,84 @@
+name: Release userscripts
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.user.js'
+      - '*-README.md'
+      - 'README-header.md'
+      - 'README-footer.md'
+      - 'release-on-main.mjs'
+      - 'release-on-main.test.mjs'
+      - '.github/workflows/release-userscripts.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: userscript-main-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Official checkout v4.2.2, pinned to its reviewed commit.
+      # Always reconcile the latest main, including merges queued before this job.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+      - name: Prepare versions and README from current published files
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: node release-on-main.mjs prepare "$RUNNER_TEMP/userscript-release.json"
+      - name: Provision real Chromium for attendance verification
+        if: ${{ hashFiles('verify-browser.mjs') != '' }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/playwright/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Verify prepared scripts (without Gist credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f verify.mjs ]]; then
+            node verify.mjs
+          else
+            for script in *.user.js; do node --check "$script"; done
+            node --test
+          fi
+          node release-on-main.mjs validate "$RUNNER_TEMP/userscript-release.json"
+          git diff --check
+      - name: Record tested version and README on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u -- '*.user.js' README.md
+          # A release must never accidentally stage any other file.
+          if ! git diff --quiet; then
+            echo "Unexpected tracked edits from verification. Abort release." >&2
+            exit 1
+          fi
+          for file in $(git diff --cached --name-only); do
+            case "$file" in
+              *.user.js|README.md) ;;
+              *) echo "Unexpected staged file; abort release." >&2; exit 1 ;;
+            esac
+          done
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: release changed userscripts [skip ci]"
+            # No force. If another merge raced this job, it fails safely.
+            git push origin HEAD:refs/heads/main
+          fi
+          # Even a recovery with no new version commit must not publish stale main.
+          # A later queued run or manual retry will reconcile the latest main.
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)" || {
+            echo "main advanced; rerun this workflow to reconcile the latest main." >&2; exit 1;
+          }
+      - name: Publish only verified changed scripts and confirm their bytes
+        env:
+          GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+        run: node release-on-main.mjs publish "$RUNNER_TEMP/userscript-release.json"

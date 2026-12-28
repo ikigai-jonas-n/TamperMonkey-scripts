@@ -1,10 +1,10 @@
 # Agent instructions
 
-Read this file at the start of every task. The repository is a flat, deployable userscript project, not a generic web application.
+Read this file at the start of every task. The repository is a root-level userscript project with GitHub-only CI workflows, not a generic web application.
 
 ## Load the right capability before acting
 
-- Always read [CLAUDE.md](CLAUDE.md) for the architecture, existing rules, release restrictions, and observed production failures.
+- Always read [CLAUDE.md](CLAUDE.md) for the architecture, existing rules and observed production failures. Current release policy below and RELEASE-USERSCRIPTS.md supersede the historical local-only release and flat-Gist-mirror clauses.
 - Read [ENGINEERING-SKILLS.md](ENGINEERING-SKILLS.md) and execute the applicable workflows. Its capability map is the project's skill entry point for all coding agents.
 - Consult [ENGINEERING-DECISIONS.md](ENGINEERING-DECISIONS.md) before reversing a design, changing storage/sync, or repeating a failed approach. Add evidence-backed lessons after meaningful work.
 - Read [VERIFY-ATTENDANCE.md](VERIFY-ATTENDANCE.md) before changing code. Run `node verify.mjs --doctor` when browser proof is required; run `node verify.mjs` for the full offline gate. `--unit` is explicitly partial, not a substitute.
@@ -18,7 +18,7 @@ Read this file at the start of every task. The repository is a flat, deployable 
 - Never silently skip a required check or replace it with a weaker proxy and call it passed. Repair the verification tool where possible, otherwise report the precise blocker and proof remaining.
 - Do not submit HR forms, create punches, change shifts, alter live attendance records, or use production personal records as test fixtures. Keep authenticated browsing read-only and sanitize evidence.
 - Public repository: no credentials, company-private data, account identities in fixtures, real HR records, unrelated project identifiers, private URLs, or confidential context in changes or logs.
-- No new paid service, dependencies in the installed userscript, or deployment without explicit approval. Keep all repository files at the root (Gist compatibility). Never auto-commit, publish, bump `@version` / `@name`, or invoke `deploy.sh`. Only create an explicitly authorized review branch; do not merge or release it.
+- No new paid service, dependencies in the installed userscript, or deployment without explicit approval. Keep userscripts, tests, reviews and playbooks at the root; GitHub-only workflows live under .github/workflows and are never mirrored into Gists. Agents must not bump `@version` / `@name`, invoke `deploy.sh`, merge or publish. Create an authorized review branch. The owner’s merge to main authorizes the automated, verified release governed by [RELEASE-USERSCRIPTS.md](RELEASE-USERSCRIPTS.md); no draft, branch or PR validation job has release credentials.
 - Conclude with concise, plain-language outcomes, exact checks run, actual failures and unchecked cases. Do not hide uncertainty or overstate verification.
 
 ## Every pull request includes its review artifact

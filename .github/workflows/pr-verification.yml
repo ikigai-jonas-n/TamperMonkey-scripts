@@ -1,0 +1,41 @@
+name: Verify pull request
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: verify-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Provision real Chromium
+        if: ${{ hashFiles('verify-browser.mjs') != '' }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/playwright/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: Verify actual userscript and offline tests
+        run: node verify.mjs
+      - name: Verify this PR includes a changed review artifact
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' file; do
+            if [[ "$file" == PR-review-*.html && "$file" != */* ]]; then
+              node verify-review.mjs "$file"
+              count=$((count + 1))
+            fi
+          done < <(git diff --name-only -z --diff-filter=AM "$BASE_SHA" HEAD -- 'PR-review-*.html')
+          test "$count" -gt 0 || { echo "Include an updated standalone PR-review HTML." >&2; exit 1; }

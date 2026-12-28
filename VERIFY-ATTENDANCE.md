@@ -69,3 +69,9 @@ Use PASS for observed success, FAIL for an assertion/behavior failure, BLOCKED f
 ## PR review artifact
 
 Every PR must contain the self-contained walkthrough specified in [PR-REVIEW.md](PR-REVIEW.md). Run `node verify-review.mjs PR-review-<topic>.html` and inspect the real artifact page layout, interaction states and source traceability. Static artifact validation and artifact-browser proof are separate from the actual application browser and authenticated service checks; report each tier honestly. Link the artifact in the PR description.
+
+## Automatic release verification
+
+The owner-approved main-only release workflow is documented in [RELEASE-USERSCRIPTS.md](RELEASE-USERSCRIPTS.md). The separate read-only PR workflow provisions real Chromium, requires `node verify.mjs`, and validates a changed HTML review artifact. The publishing job verifies prepared metadata and README hashes, the full offline gate, a fast-forward metadata commit, exact Gist file destinations and a byte-for-byte Gist read-back. No Gist credential is available to PR validation.
+
+18 new synthetic release tests cover version/name parity, URL/owner checks, unchanged scripts, duplicate release/retries, stale remote, scoped Gist patch, multi-file batches, verification of all prepared hashes, README template formatting and local mirror compatibility. Total observed Node tests: 377/377. Hosted CI and real Gist publication still need actual verification and owner setup; a local unit pass does not prove them.
