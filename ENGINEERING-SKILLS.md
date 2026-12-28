@@ -82,6 +82,8 @@ These capabilities apply to the userscript and its maintenance. Invoke every rel
 
 ## Review, ship, reflect
 
+- Every PR includes a self-contained HTML review artifact as defined in [PR-REVIEW.md](PR-REVIEW.md). Show before/after for every visual improvement, actual frontend flow, technology and backend/data boundaries, rationale, verification and remaining gaps. Use real renderer output or captured browser evidence, clearly label illustrative parts, and include the artifact in the PR and reviewer handoff.
+
 - Review the exact diff after testing: correctness/invariants, integration, security/privacy, readability, accessibility, scope, regression and release compatibility. Compare user request against actual result. Check new/removed files, generated version/name and the real target branch. Unrelated changes do not belong in the patch.
 - Retain all features unless removal explicitly requested; preserve existing settings/data. Ask before costly or irreversible changes. Local changes are reversible; remote release/merge/deploy is not implicit. Follow `CLAUDE.md` for the user-owned release.
 - Write a decision record only when it affects future work: requirement, evidence, selected design, rejected options and why, trade-offs, verification, reconsideration trigger. Keep actual local failures distinct from general regression patterns. For a repeated mistake, prefer an executable invariant/test/tool to another paragraph.

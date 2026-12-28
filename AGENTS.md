@@ -20,3 +20,7 @@ Read this file at the start of every task. The repository is a flat, deployable 
 - Public repository: no credentials, company-private data, account identities in fixtures, real HR records, unrelated project identifiers, private URLs, or confidential context in changes or logs.
 - No new paid service, dependencies in the installed userscript, or deployment without explicit approval. Keep all repository files at the root (Gist compatibility). Never auto-commit, publish, bump `@version` / `@name`, or invoke `deploy.sh`. Only create an explicitly authorized review branch; do not merge or release it.
 - Conclude with concise, plain-language outcomes, exact checks run, actual failures and unchecked cases. Do not hide uncertainty or overstate verification.
+
+## Every pull request includes its review artifact
+
+Follow [PR-REVIEW.md](PR-REVIEW.md) on **every PR**, not only frontend changes. Create a standalone root-level HTML walkthrough and attach/link it in the PR description. Show every UI/UX improvement individually with before/after visuals, actual frontend flow, underlying tech/data/backend boundaries, rationale, tests and unresolved gaps. Include interactive synthetic previews where useful. Validate with `node verify-review.mjs <artifact>` and actual artifact browser inspection. Never confuse the presentation's browser checks with the installed userscript's verification. Deliver this artifact to the requester with the PR.

@@ -65,3 +65,7 @@ The browser harness executes the complete installed-script source (not a rewritt
 ## Reporting
 
 Use PASS for observed success, FAIL for an assertion/behavior failure, BLOCKED for missing runtime/auth/permissions, and NOT RUN for unchecked scope. Never collapse these into one checkmark. The initial Node run for Quick Applications is 358/358; two render tests independently reproduced the absent links on the old source. Initial Chromium doctor failed because the browser executable was unavailable; browser and authenticated form paths are not yet proven. No release is implied.
+
+## PR review artifact
+
+Every PR must contain the self-contained walkthrough specified in [PR-REVIEW.md](PR-REVIEW.md). Run `node verify-review.mjs PR-review-<topic>.html` and inspect the real artifact page layout, interaction states and source traceability. Static artifact validation and artifact-browser proof are separate from the actual application browser and authenticated service checks; report each tier honestly. Link the artifact in the PR description.
