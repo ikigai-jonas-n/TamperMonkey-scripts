@@ -1,0 +1,42 @@
+# Engineering decisions and regression lessons
+
+This is a compact, public-safe decision log. Existing observed attendance-specific incidents and implementation constraints live in [CLAUDE.md](CLAUDE.md). General lessons below are regression classes to guard against, not claims that each has happened in this repository. Keep personal data, unreleased third-party context, credentials, internal names and unrelated URLs out of this record.
+
+## Current decisions
+
+| Decision | Why / rejected approach | Revisit when |
+|---|---|---|
+| Flat root-level playbooks plus AGENTS.md router | Git/Gist delivery expects root files. Agent guidance must be discoverable without requiring a plugin or a second directory tree. | The user changes Gist compatibility or the agent runtime gains a compatible discovery mechanism. |
+| Separate Node proof, actual-browser proof, and authenticated service proof | Regex/source checks or mock DOM alone miss layout, focus, navigation and integration. Fixture browser cannot prove a live service contract. A missing runtime must fail the requested gate. | A new checked surface or reliable authenticated fixture requires another proof tier. |
+| One UI link registry, no new attendance calculation | The existing DTO owns shortfall meaning. Direct links to the official portals solve the navigation problem without a new HR workflow or duplicate business rules. | An official form-specific URL is verified and stable; add a tested destination without changing domain logic. |
+| Both attendance requests use the known landing menu | The missed-punch and shift entries are visible in the user-provided menu; unverified deep links are worse than one real extra click. Shift changes are prospective, and leave goes to Deel Time Off. | Read-only authenticated visit verifies a durable per-form URL or the provider changes the menu. |
+| Review-only, unchanged version and name | The release process is user-owned and a Gist may auto-update installed scripts. Avoid unintended rollout. | User explicitly authorizes release using the established workflow. |
+| Narrow viewport stacks summary/card and PTO rather than removing features | Keep the application actions easy to reach and the existing seven-column calendar horizontally scrollable. Header/tabs remain available. | Real browser/mobile proof exposes clipping, focus, layout or scrolling regressions. |
+
+## General lessons to encode as tests or checks
+
+| Failure class | Prevention / evidence |
+|---|---|
+| Beautiful mock does not match actual app; fake business numbers mistaken for live results | Render actual source with clearly synthetic fixtures, use real service evidence read-only for contract checks. Never fabricate output or mix demo data with production cache. |
+| Unclear form, too many questions, or extra action after clicking | Use direct official navigation, one familiar action label, clear pending/error feedback. Test success, empty and failure states; do not hide existing controls. |
+| A whole stored snapshot overwrites unrelated/concurrent edits | Give each source its own fields, merge/recompute derived state, test two independent completions in both orders, including reload and stale callback. |
+| Retry loses edits, duplicates effects, or reports old state after a new update | Use stable identities, idempotency, latest-intent guards, bounded retries and reconciliation. Assert final stored state, not only callbacks. |
+| A cancelled or interrupted request counted as failure or success | Model outcome/status explicitly; test abort, duplicate callback, timeout, refusal, partial and actual error. |
+| Missing configuration silently disables protected behavior | Validate configuration before action, fail closed for authorization, surface unsupported/missing capabilities. Verify negative paths without secrets or live writes. |
+| Authentication loops or abuse blocks legitimate use | Scope breakers and cooldowns, cap retries, isolate user intent from background actions, require observed login state; test callback and multiple-tab paths. |
+| Cost/latency scales with history, tabs, redundant polling, refusal or read-all loops | Measure actual request count and duration; cache stable results, fetch changed windows, cap and deduplicate. Benchmark true output-equivalent path. |
+| Desktop/test environment hides actual device/browser compatibility | Check actual browser runtime and narrow view, preserve storage compatibility and handle missing feature APIs. A fake DOM cannot prove keyboard, layout, or native navigation. |
+| Mocks drift from backend shape; failure incorrectly gives zero/empty results | Validate at adapter boundary using sanitized representative response shapes; retain last good snapshot explicitly marked stale; confirm live read-only contract when necessary. |
+| Repeating patches never challenges the mistaken premise | Reproduce one failing behavior, trace root cause, review all callers, then fix the owner. Regression must fail pre-fix for the intended reason. |
+| Logs/fixtures/docs accidentally expose sensitive material | Use synthetic fixtures, least privilege, exact account and branch checks, and public-diff review before publishing. |
+| Verification tool quietly skips unavailable prerequisites | Launch a real browser in doctor, nonzero exit on missing tool or any skipped/failed test, report scope and blocked checks separately. Never use a weaker proxy to claim full proof. |
+
+## Append meaningful history
+
+For each new decision or actual incident, use: **Date / issue / evidence / choice / rejected approach and why / verification (commands + observed results) / remaining gap / revisit condition**. Prefer a test or tool enforcing the invariant; link the relevant test name. Keep prior findings visible and explicitly correct them if disproven. Avoid verbose logs, unrelated history or private data.
+
+### 2026-12-28: quick-application navigation and verification gate
+
+- Added links where users need them: Calendar, missing-attendance warnings, the day detail, and PTO before/after sync. Pending or unsynced days do not advertise duplicate applications. No automatic submission, extra access grants, storage changes, or attendance-rule changes.
+- Established baseline of 351 tests. Two new user-visible render assertions were run against the unchanged userscript and failed for the missing actions; the new suite reports 358 passing with zero skipped or todo tests.
+- The executable doctor correctly identifies that the current workspace lacks a launchable Chromium. Browser scenarios are included, but have not yet completed in a real browser. The full offline gate must stay blocked until they pass. An authenticated Google sign-in is also necessary to verify form-specific routes; do not claim live service verification or invent them.

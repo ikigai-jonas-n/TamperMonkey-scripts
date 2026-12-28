@@ -3675,6 +3675,52 @@
       const goalColor = (isGoalMet) => (isGoalMet ? "var(--success)" : "var(--danger)");
       const escapeAttr = (text) =>
         String(text).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+      // @@application-links:start
+      // Navigate to the official portals; do not guess undocumented form paths.
+      const WFH_PORTAL_URL = "https://script.google.com/a/macros/ikigai.team/s/AKfycbyFf90WKuTH_HuePNWHWx6mji5vsgOCR4-g2u8b1n9P7HBedub9YgjzzPY-cBJd9Kax/exec";
+      const DEEL_PORTAL_URL = "https://ikg.deel.team/";
+      const APPLICATION_LINKS = Object.freeze({
+        missed: Object.freeze({ url: WFH_PORTAL_URL, label: "Missed Clock In / Out Request", detail: "WFH portal · submit the time with proof" }),
+        shift: Object.freeze({ url: WFH_PORTAL_URL, label: "Shift Change Request", detail: "WFH portal · from the 1st of next month" }),
+        leave: Object.freeze({ url: DEEL_PORTAL_URL, label: "Apply for leave on Deel", detail: "Deel · Time Off" }),
+      });
+
+      const applicationLinkHtml = (key, { label, showDetail = false } = {}) => {
+        if (!Object.hasOwn(APPLICATION_LINKS, key)) return "";
+        const link = APPLICATION_LINKS[key];
+        return `<a class="ikg-application-link${showDetail ? " ikg-application-link--row" : ""}" href="${escapeAttr(link.url)}" target="_blank" rel="noopener noreferrer"><span>${escapeAttr(label || link.label)}${showDetail ? `<small>${escapeAttr(link.detail)}</small>` : ""}</span><span aria-hidden="true">↗</span></a>`;
+      };
+
+      const applicationLinksForReason = (code) => {
+        switch (code) {
+          case "missing-in":
+          case "missing-out":
+          case "fix-rejected":
+            return ["missed"];
+          case "no-punches":
+            return ["missed", "leave"];
+          case "left-early":
+            return ["leave"];
+          default:
+            return [];
+        }
+      };
+
+      const shortfallActionHtml = (reason) => {
+        const links = applicationLinksForReason(reason?.code)
+          .map((key) => applicationLinkHtml(key, { label: reason.code === "left-early" && key === "leave" ? "Apply for partial leave (if needed)" : undefined }))
+          .join("");
+        if (links) return `<div class="ikg-application-actions">${links}</div>`;
+        return reason?.action ? `<span class="ikg-miss-action">→ ${escapeAttr(reason.action)}</span>` : "";
+      };
+
+      const applicationCardHtml = () => `
+        <nav class="ikg-card ikg-application-card" aria-label="Quick Applications">
+          <div class="ikg-card-title">Quick Applications</div>
+          ${["missed", "shift", "leave"].map((key) => applicationLinkHtml(key, { showDetail: true })).join("")}
+        </nav>`;
+      // @@application-links:end
       const ptoTooltip = (evalDay, hoursLabel) =>
         escapeAttr(
           [
@@ -4113,6 +4159,33 @@
             .ikg-summary-pane { flex: 1; padding: 14px 16px; overflow-y: auto; scrollbar-width: thin; background: var(--bg-surface); display: flex; flex-direction: column; gap: 10px; justify-content: flex-start; }
             .ikg-card { background: var(--bg-base); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; flex-shrink: 0; }
             .ikg-card-title { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; font-weight: 700; }
+            #ikg-modal .ikg-application-link { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-main); text-decoration: underline; text-underline-offset: 3px; font-size: 12px; font-weight: 600; line-height: 1.4; text-transform: none; letter-spacing: normal; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
+            #ikg-modal .ikg-application-link > span:first-child { min-width: 0; }
+            #ikg-modal .ikg-application-link:hover { color: var(--primary); }
+            #ikg-modal .ikg-application-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 4px; }
+            #ikg-modal .ikg-application-card { display: flex; flex-direction: column; gap: 4px; }
+            #ikg-modal .ikg-application-card .ikg-card-title { margin-bottom: 4px; }
+            #ikg-modal .ikg-application-link--row { min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); background: var(--bg-surface); border-radius: 8px; text-decoration: none; }
+            #ikg-modal .ikg-application-link--row:hover { border-color: var(--primary); background: var(--bg-elevated); }
+            #ikg-modal .ikg-application-link--row small { display: block; color: var(--text-muted); font-size: 11px; font-weight: 400; margin-top: 2px; }
+            #ikg-modal .ikg-application-actions { display: flex; flex-wrap: wrap; gap: 6px 12px; flex-basis: 100%; margin-top: 4px; }
+            #ikg-modal .ikg-pto-head .ikg-application-link { margin-left: auto; }
+            @media (max-width: 700px) {
+                #ikg-modal-header { height: auto; flex-shrink: 0; flex-wrap: wrap; gap: 6px; padding: 10px; }
+                #ikg-modal-header .ikg-title-area { min-width: 0; flex: 1 1 100%; }
+                #ikg-modal-header .ikg-header-actions { flex: 1 1 100%; min-width: 0; justify-content: space-between; }
+                #ikg-modal-header .ikg-header-status { min-width: 0; flex-shrink: 1; white-space: normal; overflow-wrap: anywhere; }
+                #ikg-modal-header .ikg-tab-group { order: 3; flex: 1 1 100%; height: 38px; margin: 0; }
+                #view-cal.active { flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+                #view-cal > .ikg-summary-pane { order: -1; flex: 0 0 auto; min-width: 0; overflow: visible; padding: 10px; }
+                #view-cal .ikg-application-card { order: -1; }
+                #view-cal > #ikg-calendar-pane { flex: 0 0 auto; height: 630px; overflow-x: auto; }
+                #ikg-calendar-pane > .ikg-grid, #ikg-calendar-pane > .ikg-grid-header { min-width: 620px; }
+                #ikg-modal .ikg-pto-pane { display: flex; flex-direction: column; overflow-y: auto; }
+                #ikg-modal .ikg-pto-col { flex: 0 0 auto; overflow: visible; padding: 16px; min-width: 0; }
+                #ikg-modal .ikg-pto-onboard { padding: 16px; }
+                #ikg-modal .ikg-pto-head { flex-wrap: wrap; }
+            }
             .ikg-stat-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12.5px; font-weight: 500;}
             .ikg-stat-row:last-child { margin-bottom: 0; }
             .ikg-stat-val { font-weight: 600; color: var(--text-main); font-size: 13px;}
@@ -5289,6 +5362,7 @@
               <div class="ikg-pto-onboard-title">🏝️ Sync to load your PTO</div>
               <div>Balances and approved leave come from Deel. Log in to Deel in this browser if the sync asks for it.</div>
               <button type="button" class="ikg-pto-cta" data-pto-sync="1">Sync now</button>
+              ${applicationLinkHtml("leave")}
             </div>`;
           return;
         }
@@ -5306,7 +5380,7 @@
             ${balancesHtml(balances, groups, !!balanceStore)}
           </div>
           <div class="ikg-pto-col ikg-pto-col--list">
-            <div class="ikg-pto-head"><span>Requests</span></div>
+            <div class="ikg-pto-head"><span>Requests</span>${applicationLinkHtml("leave")}</div>
             ${ptoListHtml(groups)}
           </div>`;
       }
@@ -5700,13 +5774,13 @@
         const el = document.getElementById("dm-day-notes");
         if (!el) return;
         const evalDay = evaluateDay(IKG_DataStore.getDayContext(dateStr, IKG_DataStore.buildSnapshot()));
-        const note = (icon, title, body, tone = "") =>
-          `<div class="dm-note${tone ? ` dm-note--${tone}` : ""}"><span>${icon}</span><div><b>${escapeAttr(title)}</b>${body ? `<div>${escapeAttr(body)}</div>` : ""}</div></div>`;
+        const note = (icon, title, body, tone = "", actionHtml = "") =>
+          `<div class="dm-note${tone ? ` dm-note--${tone}` : ""}"><span>${icon}</span><div><b>${escapeAttr(title)}</b>${body ? `<div>${escapeAttr(body)}</div>` : ""}${actionHtml}</div></div>`;
         const otStore = readDeelStore(DEEL_OVERTIME_LIST_KEY);
         const otItem = (otStore?.requests || []).find((r) => r.date === dateStr);
         const notes = [
           otItem ? note("👺", `Overtime · +${IkgWorkRules.formatAmount(otItem.hours)}h (${otItem.status.toUpperCase()})`, [otItem.stageSummary, otItem.description].filter(Boolean).join(" · "), "ot") : "",
-          evalDay.shortfall ? note("⚠️", evalDay.shortfall.badge ? `${evalDay.shortfall.badge} · ${evalDay.shortfall.detail}` : evalDay.shortfall.detail, evalDay.shortfall.action ? `→ ${evalDay.shortfall.action}` : "", "bad") : "",
+          evalDay.shortfall ? note("⚠️", evalDay.shortfall.badge ? `${evalDay.shortfall.badge} · ${evalDay.shortfall.detail}` : evalDay.shortfall.detail, "", "bad", shortfallActionHtml(evalDay.shortfall)) : "",
           evalDay.uncountedHrs > 0 && evalDay.plannedWindow
             ? note("⏸️", `${formatDurFromDec(evalDay.uncountedHrs, false)} of meal break isn't counted`, `Your leave sets work to ${IkgWorkRules.formatWindow(evalDay.plannedWindow)}; punches during the meal break next to it don't add hours or flex.`)
             : "",
@@ -6159,7 +6233,7 @@
         return [...groups.values()]
           .map(({ reason, dates: ds }) => `
             <div class="ikg-miss-group">
-              <div class="ikg-miss-head"><span class="ikg-reason-badge">${reason.badge}</span><b>${ds.length} day${ds.length > 1 ? "s" : ""}</b>${reason.action ? `<span class="ikg-miss-action">→ ${escapeAttr(reason.action)}</span>` : ""}</div>
+              <div class="ikg-miss-head"><span class="ikg-reason-badge">${reason.badge}</span><b>${ds.length} day${ds.length > 1 ? "s" : ""}</b>${shortfallActionHtml(reason)}</div>
               <div style="display:flex; flex-wrap:wrap; gap:6px;">${ds.map(missingDateChipHtml).join("")}</div>
             </div>`)
           .join("");
@@ -7071,6 +7145,7 @@
                                         <span class="ikg-net-label">Net Balance <span id="ikg-net-explain" class="ikg-net-explain" aria-hidden="true">🧾 Breakdown ›</span></span><span class="ikg-stat-val" id="side-val-net">--</span>
                                     </div>
                                 </div>
+                                ${applicationCardHtml()}
                             </div>
                         </div>
 
