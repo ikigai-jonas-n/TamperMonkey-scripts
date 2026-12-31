@@ -2969,13 +2969,12 @@
           check();
         });
 
-      // Reset reload attempts counter whenever a valid token is intercepted
+      // A captured token may be expired. Only a successful office read resets recovery.
       window.addEventListener("IKG_Token_Found", function (e) {
-        if (!authToken) {
+        if (e.detail && authToken !== e.detail) {
           authToken = e.detail;
           autopilotEnabled = false;
           GM_setValue(ATT_LOGIN_CLICKS_KEY, []);
-          sessionStorage.removeItem("IKG_RELOAD_ATTEMPTS"); // Clear backoff count on valid token
           IkgLog.info("AWS Token Intercepted.");
         }
       });
@@ -3197,18 +3196,6 @@
             renderCalendar();
           }
           attemptAppClick();
-
-          if (authToken) {
-            const todayStr = toYMD(new Date());
-            window
-              .fetch(
-                `${API_BASE}/attendance/range?from=${todayStr}&to=${todayStr}`,
-                {
-                  headers: { authorization: authToken },
-                },
-              )
-              .catch(() => {});
-          }
 
           if (!GM_getValue("IKG_DEEL_TOKEN", null) && autopilotPrefs().deel && !deelHunt && !isDeelHuntCoolingDown()) {
             IkgLog.info("Missing Deel token on focus. Snatching silently...");
@@ -3627,8 +3614,8 @@
   const fillCacheGaps = (startStr, endStr, records, cache) => {
     const recordMap = {};
     records.forEach((r) => (recordMap[r.PK] = r));
-    let curr = new Date(startStr);
-    const end = new Date(endStr);
+    let curr = new Date(startStr + "T12:00");
+    const end = new Date(endStr + "T12:00");
 
     while (curr <= end) {
       const dStr = toYMD(curr);
@@ -3658,6 +3645,100 @@
 
       curr.setDate(curr.getDate() + 1);
     }
+  };
+
+  // Calendar arithmetic uses the dashboard's local date, including across DST.
+  const officeDate = (time, offset = 0) => {
+    const day = new Date(time);
+    day.setDate(day.getDate() + offset);
+    return toYMD(day);
+  };
+  const shortOfficePair = (record) => {
+    const first = record?.officeIn ?? (!record?.isWFH && record?.startTime);
+    const last = record?.officeOut ?? (!record?.isWFH && record?.endTime);
+    return !!(first && last && last - first < 60000);
+  };
+
+  // A date is acknowledged only after its office result is saved. Older versions
+  // recorded attempts for all providers together, so never import that timestamp.
+  const officePlan = (now, checks, cache, workingDays = 0) => {
+    const batches = [];
+    let remaining = workingDays, batch = [];
+    for (let age = 0; age <= ATTENDANCE_API_WINDOW_DAYS; age++) {
+      const day = officeDate(now, -age);
+      const force = remaining > 0;
+      if (age && ![0, 6].includes(new Date(day + "T12:00").getDay())) remaining--;
+      const record = cache[day];
+      const suspect = shortOfficePair(record) || (!!record?.officeIn !== !!record?.officeOut);
+      const ttl = age === 0 ? 300000 : age <= 30 || suspect ? 86400000 : 7 * 86400000;
+      const checked = checks[day];
+      const due = force || record === undefined || !Number.isFinite(checked) || checked > now ||
+        now - checked >= ttl || (age > 0 && officeDate(checked) <= day);
+      if (due) batch.unshift(day);
+      if (!due || batch.length === 14 || age === ATTENDANCE_API_WINDOW_DAYS) {
+        if (batch.length) batches.push(batch);
+        batch = [];
+      }
+    }
+    const priority = b => b.includes(officeDate(now)) ? 0 : b.some(d => shortOfficePair(cache[d])) ? 1 : 2;
+    return batches.sort((a, b) => priority(a) - priority(b));
+  };
+
+  const readOfficeRange = async (request, url, token, timeout = 7500) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await request(url, {
+        method: "GET", cache: "no-store", signal: controller.signal,
+        headers: { accept: "application/json", authorization: token },
+      });
+      if (!response.ok) throw new Error("Office HTTP " + response.status);
+      const data = await response.json();
+      if (!Array.isArray(data?.records) || data.error || data.nextToken || data.LastEvaluatedKey || data.hasMore) {
+        throw new Error("Incomplete office response");
+      }
+      return data.records;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const officeMerge = (previous, lastChecks, dates, rows, started) => {
+    const cache = { ...previous }, checks = { ...lastChecks }, missing = [];
+    const records = new Map();
+    for (const row of rows) {
+      if (!row || typeof row.PK !== "string") throw new Error("Invalid office date");
+      if (!dates.includes(row.PK)) continue; // service may include the upper bound
+      const validTime = t => t == null || ((typeof t === "number" || typeof t === "string") && toMs(t) > 0);
+      if (records.has(row.PK) || !validTime(row.startTime) || !validTime(row.endTime) ||
+          (!row.startTime && !row.endTime) || (row.startTime && row.endTime && toMs(row.endTime) < toMs(row.startTime))) {
+        throw new Error("Invalid or duplicate office record");
+      }
+      records.set(row.PK, row);
+    }
+    for (const day of dates) {
+      if (checks[day] > started) continue;
+      const prior = cache[day], row = records.get(day);
+      const office = prior?.officeIn !== undefined || prior?.officeOut !== undefined ? prior :
+        legacyOfficePunches(day, prior || {}, prior?.gasPunches || []);
+      if ((office.officeIn && !row?.startTime) || (office.officeOut && !row?.endTime) ||
+          (prior?.SK && row?.SK && prior.SK !== row.SK)) {
+        missing.push(day);
+        delete checks[day];
+        continue;
+      }
+      if (row) {
+        // Only import office fields. HR Portal punches and overrides have different owners.
+        const { PK, SK, ttl, workMinutes, startTime, endTime, workHours } = row;
+        const clean = { PK, startTime, endTime, workHours };
+        if (SK != null) clean.SK = SK;
+        if (ttl != null) clean.ttl = ttl;
+        if (workMinutes != null) clean.workMinutes = workMinutes;
+        fillCacheGaps(day, day, [clean], cache);
+      } else if (prior === undefined) cache[day] = null;
+      checks[day] = started;
+    }
+    return { cache, checks, missing };
   };
 
       const TONE_COLORS = Object.freeze({
@@ -4128,7 +4209,19 @@
             .ikg-popup-modal { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.95); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 16px; padding: 24px; box-shadow: 0 24px 48px rgba(0,0,0,0.9); z-index: 100; display: none; opacity: 0; transition: all 0.2s ease; }
             .ikg-popup-modal.open { display: block; opacity: 1; transform: translate(-50%, -50%) scale(1); }
             #ikg-day-modal { width: 330px; max-width: 92vw; border-radius: 16px; padding: 16px 18px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6); display: none; flex-direction: column; gap: 10px; }
-            #ikg-day-modal.open { display: flex; }
+            #ikg-day-modal.open { display: flex; max-height: 90vh; overflow-y: auto; box-sizing: border-box; }
+            #ikg-day-modal > * { flex-shrink: 0; }
+            @media (max-width: 760px) {
+              #ikg-day-modal.open { position: fixed; max-height: 82vh; max-width: 90vw; padding: 14px; }
+              #ikg-day-modal .dm-override-grid { grid-template-columns: minmax(0, 1fr); }
+              #ikg-day-modal .dm-date-row { flex-wrap: wrap; }
+            }
+            .dm-office { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+            #dm-office-status { flex:1 1 100px; font-size:12px; line-height:1.45; }
+            #dm-refresh { min-height:44px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text-main); border-radius:9px; padding:8px 12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+            #dm-refresh:hover:not(:disabled) { border-color:var(--primary); }
+            #dm-refresh:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+            #dm-refresh:disabled { opacity:.65; cursor:default; }
             #ikg-net-modal { width: min(820px, 92%); max-height: 86%; overflow: hidden; flex-direction: column; box-sizing: border-box; }
             #ikg-net-modal.open { display: flex; }
             #nl-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -7025,6 +7118,10 @@
                                     <div id="dm-day-notes" class="dm-day-notes"></div>
                                     <div id="dm-day-overview" class="dm-overview-card"></div>
 
+                                    <div class="dm-office">
+                                        <span id="dm-office-status" role="status" aria-live="polite"></span>
+                                        <button id="dm-refresh" type="button" aria-describedby="dm-office-status">Refresh this day</button>
+                                    </div>
                                     <label id="dm-ignore-wrap" class="dm-ignore-card">
                                         <div class="dm-ignore-content">
                                             <span class="dm-ignore-title">Exclude from Net Balance</span>
@@ -8397,6 +8494,11 @@
           const overrideDetails = document.getElementById("dm-override-details");
           if (overrideDetails) overrideDetails.open = isSpoofed;
 
+          const currentRecord = snapshot.cache[dateStr];
+          for (const [field, value] of [["dm-manual-in", currentRecord?.startTime], ["dm-manual-out", currentRecord?.endTime]]) {
+            document.getElementById(field).placeholder = value ? new Date(value).toTimeString().slice(0, 8) : "--:--:--";
+          }
+          showOfficeStatus(dateStr);
           renderDayModalNotes(dateStr);
           updateModalPreviewAndBadge();
         };
@@ -8581,7 +8683,7 @@
           IkgLog.info("Auto-saved Settings", settings);
           renderCalendar();
           updateHeaderStatus("✅ Settings Saved", "var(--success)");
-          setTimeout(() => updateHeaderStatus("✅ Synced", "var(--success)"), 2000);
+
         };
 
         [
@@ -8700,6 +8802,151 @@
           });
 
         let hasAutoSynced = false;
+        // Office requests share a serial queue. A manual refresh can run between
+        // catch-up batches, even while the other providers are still syncing.
+        const officeKey = "IKG_OFFICE_CHECKS_" + APP_VER;
+        const readCache = () => JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
+        const readChecks = () => {
+          try {
+            const checks = JSON.parse(localStorage.getItem(officeKey) || "{}");
+            return checks && typeof checks === "object" && !Array.isArray(checks) ? checks : {};
+          } catch { return {}; } // missing freshness simply requires another read
+        };
+        const dayButton = document.getElementById("dm-refresh");
+        const dayStatus = document.getElementById("dm-office-status");
+        const refreshing = new Set(), problems = new Map();
+        let officeQueue = Promise.resolve(), officeJob = null, retryAt = 0, retryDelay = 30000;
+        let awaitingLogin = false, officeWarning = "", nextOfficeCheck = 0, openingDays = 0;
+
+        const dayLimit = (day) => {
+          if (day > officeDate(Date.now())) return "Future date";
+          if (day < officeDate(Date.now(), -ATTENDANCE_API_WINDOW_DAYS)) return "Outside 90-day office history";
+          return "";
+        };
+        function showOfficeStatus(day) {
+          const limit = dayLimit(day), busy = refreshing.has(day);
+          const stamp = readChecks()[day];
+          const rec = readCache()[day];
+          const time = stamp ? new Date(stamp).toLocaleString("en-GB", {
+            month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+          }) : "";
+          const summary = !stamp ? "Office · not checked yet" :
+            rec?.officeIn || rec?.officeOut ? "Office checked " + time : "No office punches · " + time;
+          dayButton.disabled = !!limit || busy;
+          dayButton.textContent = busy ? "Refreshing…" : "Refresh this day";
+          dayStatus.textContent = limit || (busy ? "Checking office records…" : problems.get(day) ||
+            (shortOfficePair(rec) ? "Under 1 min · " + summary : summary));
+          dayStatus.style.color = problems.has(day) || shortOfficePair(rec) ? "var(--warn)" : "var(--text-muted)";
+        }
+        function repaintOffice() {
+          renderCalendar();
+          if (activeTab === "stats") renderAnalytics(readCache());
+          if (activeTab === "audit") renderAudit(readCache());
+          if (activeModalDate && dmModal.classList.contains("open")) {
+            const details = document.getElementById("dm-override-details");
+            const expanded = details.open;
+            renderDayModalContent(activeModalDate);
+            details.open = expanded;
+          }
+        }
+        function queueOffice(dates, manual = false) {
+          const task = officeQueue.then(async () => {
+            if (!authToken) throw new Error("Office sign-in pending");
+            const started = Date.now();
+            const through = officeDate(dates.at(-1) + "T12:00", 1);
+            const url = API_BASE + "/attendance/range?from=" + dates[0] + "&to=" + through;
+            const rows = await readOfficeRange(window.fetch.bind(window), url, authToken);
+            // Rebase on current storage after the network wait. Commit cache before
+            // freshness so closing the tab or a storage error cannot skip a retry.
+            const next = officeMerge(readCache(), readChecks(), dates, rows, started);
+            for (const day of Object.keys(next.checks)) if (dayLimit(day)) delete next.checks[day];
+            localStorage.setItem(CACHE_KEY, JSON.stringify(next.cache));
+            localStorage.setItem(officeKey, JSON.stringify(next.checks));
+            sessionStorage.removeItem("IKG_RELOAD_ATTEMPTS");
+            for (const day of dates) {
+              if (next.missing.includes(day)) problems.set(day, "Incomplete office data · saved punches kept");
+              else problems.delete(day);
+            }
+            if (manual || dates.includes(activeModalDate)) repaintOffice();
+            return next.missing.length;
+          });
+          officeQueue = task.catch(() => {}); // an error must not poison later requests
+          return task;
+        }
+        const scheduleOfficeRetry = () => {
+          awaitingLogin = !authToken;
+          retryAt = Date.now() + retryDelay;
+          retryDelay = Math.min(300000, retryDelay * 2);
+          officeWarning = awaitingLogin ? "Office · waiting for sign-in" : "Office incomplete · will retry";
+          updateHeaderStatus(officeWarning, "var(--warn)");
+        };
+        const refreshOffice = (workingDays = 0) => {
+          if (workingDays) openingDays = workingDays;
+          if (officeJob) return officeJob;
+          officeJob = (async () => {
+            try {
+              if (!authToken && !(await waitForAuthToken())) throw new Error("Office sign-in pending");
+              const plan = officePlan(Date.now(), readChecks(), readCache(), openingDays);
+              // A forced range can include recently checked dates. Leave unfinished
+              // batches due even if this page is closed or a request fails.
+              const pending = readChecks();
+              for (const day of plan.flat()) delete pending[day];
+              if (plan.length) localStorage.setItem(officeKey, JSON.stringify(pending));
+              openingDays = 0;
+              const deadline = Date.now() + 27000;
+              let missing = 0;
+              for (const dates of plan) {
+                if (Date.now() > deadline) throw new Error("Office catch-up paused");
+                missing += await queueOffice(dates);
+              }
+              if (missing) throw new Error("Missing office records");
+              if (officeWarning) updateHeaderStatus("Office refreshed", "var(--success)");
+              officeWarning = "";
+              retryAt = 0;
+              retryDelay = 30000;
+              awaitingLogin = false;
+              return true;
+            } catch (err) {
+              IkgLog.warn("Office catch-up:", err.message);
+              scheduleOfficeRetry();
+              return false;
+            } finally {
+              nextOfficeCheck = Date.now() + 300000;
+              repaintOffice();
+            }
+          })().finally(() => { officeJob = null; });
+          return officeJob;
+        };
+        dayButton.addEventListener("click", async () => {
+          const day = activeModalDate;
+          if (!day || dayLimit(day) || refreshing.has(day)) return;
+          refreshing.add(day);
+          showOfficeStatus(day);
+          try {
+            const checks = readChecks();
+            delete checks[day];
+            localStorage.setItem(officeKey, JSON.stringify(checks));
+            if (await queueOffice([day], true)) scheduleOfficeRetry();
+            else if (officeWarning) retryAt = Date.now();
+          } catch (err) {
+            problems.set(day, authToken ? "Refresh failed · saved punches kept" : "Sign in to refresh office records");
+            scheduleOfficeRetry();
+            IkgLog.warn("Day refresh:", err.message);
+          } finally {
+            refreshing.delete(day);
+            if (day === activeModalDate) showOfficeStatus(day);
+          }
+        });
+        const officeTick = () => {
+          if (!hasAutoSynced || officeJob || !authToken || document.hidden || navigator.onLine === false) return;
+          if (awaitingLogin || Date.now() >= (retryAt || nextOfficeCheck)) refreshOffice();
+        };
+        document.addEventListener("visibilitychange", officeTick);
+        window.addEventListener("online", () => { if (retryAt) retryAt = Date.now(); officeTick(); });
+        window.addEventListener("pageshow", officeTick);
+        setInterval(officeTick, 5000);
+
+
 
         const autoSyncTick = () => {
           const fetchBtn = document.getElementById("ikg-btn-fetch");
@@ -8738,86 +8985,24 @@
       };
 
       const triggerUIRefresh = () => {
-        renderCalendar();
+        repaintOffice();
         if (activeTab === "pto") renderPtoTab();
         if (activeTab === "overtime") renderOvertimeTab();
         if (activeTab === "rules") renderSpecialDaysCard();
-        if (activeTab === "stats") renderAnalytics(localCache);
-        if (activeTab === "audit") renderAudit(localCache);
       };
 
       try {
-        let localCache = JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
-
+        let localCache = readCache();
         const todayReal = new Date();
         const todayStr = toYMD(todayReal);
-        const tomorrowReal = new Date(todayReal);
-        tomorrowReal.setDate(tomorrowReal.getDate() + 1);
-
-        // 🎯 UNIVERSAL CATCH-UP TIME TRACKER
-        const LAST_SYNC_KEY = `IKG_LAST_UNIVERSAL_SYNC_TIME_${APP_VER}`;
-        const lastSyncMs = parseInt(localStorage.getItem(LAST_SYNC_KEY) || "0", 10);
-        const nowMs = Date.now();
-        const daysGap = lastSyncMs > 0 ? Math.ceil((nowMs - lastSyncMs) / (1000 * 60 * 60 * 24)) : 30;
-
-        const settings = getSettings();
-        const dynamicSyncDays = Math.max(settings.syncDays || 7, daysGap + 2);
-
-        if (isForceRescan) {
-          IkgLog.warn("⚡ SHIFT-CLICK DETECTED: Clearing WFH cache flags.");
-          Object.keys(localCache).forEach((k) => {
-            if (localCache[k]) delete localCache[k].gasSynced;
-          });
-        }
-
-        const MAX_AWS_TTL_DATE = new Date(todayReal.getTime() - ATTENDANCE_API_WINDOW_DAYS * 86400000);
-        const MAX_AWS_TTL_STR = toYMD(MAX_AWS_TTL_DATE);
-
-        // =========================================================================
-        // 🎯 TASK 1: AWS Attendance Sync (Preserves WFH / PTO on re-render)
-        // =========================================================================
         const runAttendanceSync = async () => {
           syncStatus.aws = "🔄";
           updateSyncProgressUI();
-          if (!(await waitForAuthToken())) {
-            IkgLog.warn("AWS sign-in not ready; attendance punches skipped this sync");
-            syncStatus.aws = "⚠️";
-            updateSyncProgressUI();
-            return;
-          }
-
-          let iterDate = new Date(todayReal);
-          let wDaysCount = 0;
-          while (wDaysCount < dynamicSyncDays) {
-            iterDate.setDate(iterDate.getDate() - 1);
-            if (iterDate.getDay() !== 0 && iterDate.getDay() !== 6) wDaysCount++;
-          }
-          let startXStr = toYMD(iterDate);
-          if (startXStr < MAX_AWS_TTL_STR) startXStr = MAX_AWS_TTL_STR;
-
-          const fetchTasks = [
-            window
-              .fetch(`${API_BASE}/attendance/range?from=${startXStr}&to=${toYMD(tomorrowReal)}`, {
-                method: "GET",
-                headers: { accept: "*/*", authorization: authToken },
-              })
-              .then((res) => { if (res.status === 401) handle401Recovery(); return res.json(); })
-              .then((data) => fillCacheGaps(startXStr, todayStr, data.records || [], localCache))
-              .catch(() => {}),
-          ];
-
-          await Promise.all(fetchTasks);
-
-          sessionStorage.removeItem("IKG_RELOAD_ATTEMPTS");
-          // Persist preserved cache before re-rendering UI
-          localStorage.setItem(CACHE_KEY, JSON.stringify(localCache));
-
-          syncStatus.aws = "✅";
+          const ok = await refreshOffice(getSettings().syncDays || 7);
+          syncStatus.aws = ok ? "✅" : "⚠️";
           updateSyncProgressUI();
-          triggerUIRefresh(); // 🎨 Immediate UI update without losing WFH/PTO
         };
 
-        // =========================================================================
         // 🎯 TASK 2: Deel PTO Sync
         // =========================================================================
         const runDeelSync = async () => {
@@ -8836,7 +9021,7 @@
         // =========================================================================
         const WFH_ROUTINE_LIMIT = 7;
         const WFH_PARALLEL_DATES = 2;
-        const persistCache = () => localStorage.setItem(CACHE_KEY, JSON.stringify(localCache));
+        let wfhExpired = false;
 
         const monthKey = (y, m) => `${y}-${String(m).padStart(2, "0")}`;
         const prevMonthDate = new Date(todayReal.getFullYear(), todayReal.getMonth() - 1, 1);
@@ -8857,6 +9042,7 @@
         const alwaysCheck = new Set([toYMD(currentWed), toYMD(lastWed), todayStr]);
 
         const pickWfhDates = () => {
+          localCache = readCache();
           const wfhSnapshot = IKG_DataStore.buildSnapshot();
           const candidates = monthsToScan.flatMap((month) => {
             const [y, m] = month.split("-").map(Number);
@@ -8871,7 +9057,7 @@
                 return {
                   dateStr: dStr,
                   shortfallCode: evalDay.shortfall?.code ?? null,
-                  gasSynced: !!record.gasSynced,
+                  gasSynced: !isForceRescan && !!record.gasSynced,
                   needsMigration: (record.gasSynced || record.isWFH) && record.gasSchemaVer !== GAS_SCHEMA_VER,
                   isShort: evalDay.targetHrs > 0 && evalDay.actualHrs < evalDay.targetHrs,
                   gasCheckedAt: record.gasCheckedAt,
@@ -8884,6 +9070,8 @@
         };
 
         const mergeGasDate = (dStr, gasRecords, requests) => {
+          if (wfhExpired) return;
+          localCache = readCache();
           const existing = localCache[dStr] || {};
           const { punches, unknownRequests } = IkgWorkRules.classifyGasPunches(gasRecords, requests, dStr);
           if (unknownRequests.length) IkgLog.warn(`[GAS] ${dStr} has correction requests of unknown type`, unknownRequests);
@@ -8896,6 +9084,7 @@
             ...existing, ...office, gasPunches: punches, gasSynced: true, gasSchemaVer: GAS_SCHEMA_VER, gasCheckedAt: Date.now(),
           });
           localCache[dStr] = next;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(localCache));
 
           const describe = (rec) =>
             `IN ${rec.startTime ? formatTime(rec.startTime) : "--"} | OUT ${rec.endTime ? formatTime(rec.endTime) : "--"}`;
@@ -8961,7 +9150,7 @@
             }
           }
           failed.forEach((d) => IkgLog.warn(`[GAS] ${d} skipped, will retry next sync`));
-          persistCache();
+          if (wfhExpired) return;
           triggerUIRefresh();
         };
 
@@ -8987,7 +9176,8 @@
           if (extra.length) IkgLog.info(`⚡ WFH pass 2 (fresh AWS + Deel): ${extra.length} more date(s):`, extra);
           await fetchWfhDates(extra);
 
-          syncStatus.wfh = "✅";
+          if (wfhExpired) return;
+          syncStatus.wfh = wfhDone === wfhTotal ? "✅" : "⚠️";
           updateSyncProgressUI();
         };
 
@@ -9003,6 +9193,7 @@
             .finally(() => { sourceMs[name] = Date.now() - startedAt; });
           return IkgWorkRules.withDeadline(run, SYNC_SOURCE_DEADLINE_MS, () => {
             IkgLog.warn(`⏰ ${name} sync gave up after ${SYNC_SOURCE_DEADLINE_MS / 1000}s`);
+            if (name === "wfh") wfhExpired = true;
             if (name in syncStatus) syncStatus[name] = "⚠️";
             updateSyncProgressUI();
             return null;
@@ -9020,11 +9211,16 @@
         IkgLog.info(`⏱️ Sync finished in ${syncSecs}s`, sourceMs);
         IkgLog.info("⏱️ Background requests (ms after sync start)", gmRequestTimings(syncStartedAt));
 
-        localStorage.setItem(LAST_SYNC_KEY, nowMs.toString());
+        const finishStatus = () => {
+
+          if (officeWarning) updateHeaderStatus(officeWarning, "var(--warn)");
+          else if (Object.values(syncStatus).some(status => status !== "✅")) updateHeaderStatus("Sync incomplete · check sources", "var(--warn)");
+          else updateHeaderStatus(`✅ Synced in ${syncSecs}s`, "var(--success)");
+        };
 
         // 🎯 STEP 3: Handle Active Visibility Glow Clear
         const glowCount = window.ikgUpdatedDates ? window.ikgUpdatedDates.size : 0;
-        if (glowCount > 0) {
+        if (glowCount > 0 && !officeWarning) {
           updateHeaderStatus(`✨ ${glowCount} Days Updated!`, "var(--primary)");
 
           // Trigger initial render so the glow appears
@@ -9034,11 +9230,11 @@
           ActiveGlowTracker.start(() => {
             if (window.ikgUpdatedDates) window.ikgUpdatedDates.clear();
             triggerUIRefresh();
-            updateHeaderStatus(`✅ Synced in ${syncSecs}s`, "var(--success)");
+            finishStatus();
             IkgLog.info("✨ Active 8-second viewing duration completed. Glow cleared.");
           });
         } else {
-          updateHeaderStatus(`✅ Synced in ${syncSecs}s`, "var(--success)");
+          finishStatus();
         }
 
       } catch (err) {
