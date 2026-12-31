@@ -251,3 +251,31 @@ describe("Deel day notes", () => {
     assert.deepEqual(D.toDeelPtoList([timeOff("r", "REJECTED", "2026-10-23"), timeOff("c", "CANCELED", "2026-10-24")], {}), []);
   });
 });
+
+describe("day evaluation with partial leave", () => {
+  const domain = source.slice(source.indexOf("const loggedSchedules ="), source.indexOf("const GAS_SCHEMA_VER ="));
+  const evaluateDay = new Function("IkgWorkRules", "IkgLog", "safeFloat", "toYMD", `${domain}\nreturn evaluateDay;`)(
+    R, { info() {}, warn() {} },
+    new Function(`${source.match(/const safeFloat = .*;/)[0]} return safeFloat;`)(),
+    new Function(`${source.match(/const toYMD = .*;/)[0]} return toYMD;`)(),
+  );
+  const at = (h, m) => new Date(2026, 0, 13, h, m).getTime();
+  const day = ({ leaveHrs, events }) => evaluateDay({
+    dateStr: "2026-01-13", firstDataDate: "2026-01-01", settings: {}, holidays: {}, events,
+    shift: R.shiftFromLabel("09:00 ~ 18:00"),
+    record: { startTime: at(12, 55), endTime: at(18, 5) },
+    note: { type: "Leave", deductedHours: leaveHrs, ptoWindows: [{ start: 9, end: 12 }] },
+  });
+
+  test("morning leave followed by lunch is a full day, not a red 'Short by 0m'", () => {
+    const d = day({ leaveHrs: 3 });
+    assert.deepEqual([d.ptoCredit, d.baselineHrs, d.grade.label, d.toneGrade.label, d.isGoalMet, d.shortfall], [4, 9, "surplus", "surplus", true, null]);
+  });
+  test("a leave window that disagrees with Deel credits only the Deel hours", () => {
+    assert.equal(day({ leaveHrs: 1 }).ptoCredit, 1);
+  });
+  test("leave plus a company early release keeps both credits", () => {
+    const d = day({ leaveHrs: 3, events: [{ name: "Release", clockOutFrom: 17, clockInFrom: null }] });
+    assert.deepEqual([d.ptoCredit, d.eventCredit], [5, 1]);
+  });
+});

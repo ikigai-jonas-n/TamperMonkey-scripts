@@ -1,7 +1,7 @@
 // ==UserScript==
-    // @name         [7.155] IKG Attendance Pro (Autopilot & Alarms)
+    // @name         [7.156] IKG Attendance Pro (Autopilot & Alarms)
     // @namespace    http://tampermonkey.net/
-    // @version      7.155
+    // @version      7.156
     // @updateURL    https://gist.githubusercontent.com/ikigai-jonas-n/f532c3a6c1b3cdeb7d6bbbfba3ecfd0e/raw/IKG-attendance.user.js
     // @downloadURL  https://gist.githubusercontent.com/ikigai-jonas-n/f532c3a6c1b3cdeb7d6bbbfba3ecfd0e/raw/IKG-attendance.user.js
     // @description  Full Auto-Login, Keep-Alive Token, GCal/Mac Alarms, Deel PTO Sync, and Modern UI.
@@ -274,7 +274,6 @@
           sessionStorage.removeItem(DEEL_AUTOCLICKED_KEY);
           if (deelObserver) deelObserver.disconnect();
           IkgLog.info(`✅ FRESH Deel Token secured from ${found.source}. Handing back to Attendance App...`);
-          setTimeout(() => window.close(), 500);
           return true;
         };
 
@@ -3487,7 +3486,7 @@
       isWorkingDay = false;
     } else if (!isRestDay || ptoHrs > 0) {
       targetHrs = schedule.span;
-      ptoCredit = isFullPTO ? schedule.ptoCredit : Math.min(schedule.ptoCredit, ptoHrs > 0 ? ptoHrs : schedule.ptoCredit);
+      ptoCredit = schedule.hoursMismatch ? Math.min(schedule.ptoCredit, ptoHrs) : schedule.ptoCredit;
       if (dObj <= todayD) isWorkingDay = true;
     } else if (isRestDay && actualHrs > 0) {
       isWorkingDay = true;

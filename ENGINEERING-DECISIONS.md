@@ -47,3 +47,10 @@ For each new decision or actual incident, use: **Date / issue / evidence / choic
 
 - Local Chromium provisioning was blocked; the same real-browser tests were moved to a separate read-only Actions job instead of substituting a DOM mock. Run 52262913487 executed 377/377 Node tests and real Chromium 151 at all four desktop/mobile and PTO scenarios. The review artifact static check passed.
 - Release tests cover retry without a second increment, stale Gist rejection, targeted batch publication, prepared source hashes, wrong credentials and README checks. The exact workflow Git commit step passed against an isolated bare Git remote; a racing main write rejected the stale push. The Gist API and main-write permissions await a user-approved real release.
+
+### 2026-12-31: closed Deel tabs and a red full leave day
+
+- Issue: any Deel tab opened from a link closed itself once the script read a token; a morning-leave day that met its window was red with "Short by 0m".
+- Choice: the Deel page never calls `window.close()`; only the dashboard closes the tab it opened, through its `GM_openInTab` handle. Credit is clamped to Deel hours only on a window/hours mismatch. Rejected: the unconditional clamp, which broke the 9h grade scale whenever the meal break touched the leave.
+- Evidence: tests "a Deel tab the user opened stays open…" and "morning leave followed by lunch is a full day…" failed before the change and pass after.
+- Gap: real Tampermonkey tab handling is not covered. A background login tab now stays open if the dashboard reloads mid-login or the login finishes after the 60s timeout.

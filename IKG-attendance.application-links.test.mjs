@@ -119,3 +119,47 @@ test("missing-attendance warnings retain the date and provide only relevant appl
   assert.match(unsynced, /Press Sync/);
   assert.doesNotMatch(unsynced, /<a /);
 });
+
+const fakeStore = (items = {}) => ({
+  getItem: (key) => items[key] ?? null, setItem: (key, value) => { items[key] = value; }, removeItem: (key) => { delete items[key]; },
+  key: (i) => Object.keys(items)[i], get length() { return Object.keys(items).length; },
+});
+const runWith = (code, fakes) => new Function(...Object.keys(fakes), code)(...Object.values(fakes));
+
+test("a Deel tab the user opened stays open after the script reads its token", () => {
+  const gm = {};
+  const timers = [];
+  let closes = 0;
+  runWith(source, {
+    location: { hostname: "ikg.deel.team", href: "https://ikg.deel.team/", pathname: "/" },
+    GM_getValue: (key, fallback) => gm[key] ?? fallback, GM_setValue: (key, value) => { gm[key] = value; },
+    unsafeWindow: { XMLHttpRequest: function () {}, fetch() {} },
+    window: { close: () => closes++, addEventListener() {} },
+    document: { body: {}, cookie: "", querySelectorAll: () => [], addEventListener() {} },
+    localStorage: fakeStore({ token: "synthetic-token" }), sessionStorage: fakeStore(),
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout: (fn) => timers.push(fn), console: { log() {} },
+  });
+  timers.forEach((fn) => fn());
+  assert.equal(gm.IKG_DEEL_TOKEN, "synthetic-token");
+  assert.equal(closes, 0);
+});
+
+test("the dashboard closes the background Deel tab it opened once the token arrives", async () => {
+  let onToken;
+  let closed = false;
+  const { ensureDeelToken } = runWith(
+    `${source.slice(source.indexOf("const DEEL_HUNT_COOLDOWN_MS"), source.indexOf("const DEEL_APPROVAL_CACHE_KEY"))}\nreturn { ensureDeelToken };`,
+    {
+      GM_getValue: (key, fallback) => fallback, GM_setValue() {},
+      GM_openInTab: () => ({ close: () => { closed = true; } }),
+      GM_addValueChangeListener: (key, listener) => { onToken = listener; return 1; }, GM_removeValueChangeListener() {},
+      autopilotPrefs: () => ({ deel: true }), updateHeaderStatus() {}, IkgLog: { info() {}, warn() {}, error() {} },
+      setTimeout() {}, alert() {},
+    },
+  );
+  const token = ensureDeelToken();
+  onToken("IKG_DEEL_TOKEN", null, "synthetic-token");
+  assert.equal(await token, "synthetic-token");
+  assert.equal(closed, true);
+});
