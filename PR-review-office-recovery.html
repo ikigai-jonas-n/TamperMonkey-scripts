@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none';form-action 'none';base-uri 'none'">
+<meta name="review-source-blob" content="275247e042777c7a85467769f09817195eb11ff5"><meta name="review-data" content="synthetic"><meta name="review-browser-proof" content="passed">
+<title>Attendance Pro · Recovering missed syncs</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172947;font:16px/1.5 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 24px 64px}
+header,nav,.line,.times,.dm-office{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{font-size:14px;font-weight:700}header span{color:#216457}
+nav{justify-content:flex-start;border-bottom:1px solid #cad3e3;margin:24px 0 35px;gap:24px}nav a{padding:10px 0;color:#265993;font-weight:600;text-decoration:none}
+h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(35px,5vw,62px);line-height:1.03;letter-spacing:-.05em;max-width:780px}h2{font-size:30px;letter-spacing:-.035em;line-height:1.15}h3{font-size:17px}
+p,li{color:#455a71}p{max-width:690px}section{margin:36px 0;scroll-margin-top:20px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}.card{padding:26px;background:white;border:1px solid #dbe2ec;border-radius:18px;min-width:0}
+small,label{display:block;font-size:13px;color:#536984;font-weight:650;margin-bottom:8px}button,select{font:inherit;font-weight:600;min-height:44px;border-radius:10px;padding:9px 13px;color:#163a66;border:1px solid #b6c7db;background:#fff;cursor:pointer;max-width:100%}
+select{width:100%;margin-bottom:20px}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #539eff;outline-offset:3px}button:disabled{opacity:.65;cursor:default}
+#reset{font-size:14px}#run{background:#174e9d;color:white;border:0}#explanation{margin:14px 0;min-height:74px}.dark{background:#191e2a;color:#f6f8ff;--bg-elevated:#272f3f;--border:#49546b;--text-main:#f6f8ff;--primary:#80b8ff;display:flex;flex-direction:column;justify-content:center}
+.dark small{color:#abb8cd}.times{background:#101520;border-radius:12px;padding:16px;margin:12px 0;gap:8px}.times strong{font-size:23px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.times div:last-child{text-align:right}.times b{width:100%;border-top:1px solid #313949;padding-top:10px;font-size:15px}
+#notice{color:#ffc880;font-size:14px;min-height:42px}#dm-office-status{color:#bccae1}
+.dm-office { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#dm-office-status { flex:1 1 100px; font-size:12px; line-height:1.45; }
+#dm-refresh { min-height:44px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text-main); border-radius:9px; padding:8px 12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+#dm-refresh:hover:not(:disabled) { border-color:var(--primary); }
+#dm-refresh:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
+#dm-refresh:disabled { opacity:.65; cursor:default; }
+#progress{height:12px;border-radius:10px;background:#e2eaf4;overflow:hidden;margin:18px 0}#bar{height:100%;background:#167767;width:0}
+ol{padding-left:22px;margin:0}li{padding:4px}details{border-top:1px solid #dbe2ec;padding:16px 0}summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0}code{font-size:.89em;overflow-wrap:anywhere}footer{color:#596e83;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:730px){main{padding:20px 14px}.pair{grid-template-columns:1fr}.card{padding:18px}nav{gap:13px;font-size:14px}.times strong{font-size:19px}.times{padding:11px}#explanation{min-height:0}.dark{grid-row:1}select{font-size:14px}h2{font-size:26px}}
+</style></head>
+<body><main><header>Attendance Pro / Change review<span>Offline · Synthetic data</span></header>
+<nav><a href="#day">Day refresh</a><a href="#catch">Catch-up</a><a href="#tech">How it works</a><a href="#checks">Verification</a></nav>
+<section data-review-section="summary"><h1>Return to a calendar that catches up.</h1><p>Previously, a failed office request could look successful. Now every saved batch records which days were checked. Open a day to see its status or request fresh office punches.</p></section>
+<section id="day" class="pair" data-review-section="visual">
+<div class="card" data-review-section="frontend-flow"><h2>Try a single date</h2><p>The old view showed six seconds worked and an early departure. Try each response and watch what happens to the saved checkout.</p>
+<label for="scenario">Simulated office response</label><select id="scenario"><option value="success">Corrected checkout</option><option value="missing">Checkout missing</option><option value="offline">Service unavailable</option><option value="auth">Waiting for sign-in</option><option value="old">Outside the history window</option></select>
+<div class="line"><button id="run">Refresh this day</button><button id="reset">Reset example</button></div>
+<p id="explanation" aria-live="polite">The workday was cached before the final punch arrived.</p><small>Illustrative day card with the actual refresh control and office merge code. No live requests.</small></div>
+<div class="card dark"><small>DAY DETAIL &nbsp; / &nbsp; TUESDAY</small><h2>4 August 2026</h2>
+<div id="notice">Short attendance · check the office record</div>
+<div class="times"><div><small>CLOCK IN</small><strong>08:44:00</strong></div><div><small>CLOCK OUT</small><strong id="out">08:44:06</strong></div><b id="worked">0.00h worked</b></div>
+<div class="dm-office">
+                                        <span id="dm-office-status" role="status" aria-live="polite"></span>
+                                        <button id="dm-refresh" type="button" aria-describedby="dm-office-status">Refresh this day</button>
+                                    </div>
+                                    
+</div></section>
+<section class="card" id="catch" data-review-section="backend"><h2>Back after four months</h2><p>The script runs when the dashboard opens. The office window covers today and the preceding 90 calendar dates. Older saved dates remain as they were.</p>
+<div class="line"><strong id="count">0 of 91 dates saved</strong><span id="remaining">7 batches due</span></div><div id="progress"><div id="bar"></div></div>
+<div class="line"><button id="batch">Save next batch</button><button id="resume">Reopen &amp; finish</button><button id="restart">Start over</button></div>
+<p id="batchtext" aria-live="polite">Save a batch, then simulate reopening. The configured recent period is rechecked on every new visit.</p></section>
+<section id="tech" class="pair"><div class="card"><h2>What runs on return</h2><ol><li>Display the local cache and wait for office sign-in. Retry when authentication arrives.</li><li>Plan batches of up to 14 dates. Check today every five minutes while visible. Recheck the configured recent period on opening.</li><li>Revisit the past 30 days daily and older retrievable dates weekly. Short or unmatched office pairs get daily attention.</li><li>Read the office range using GET. Combine it with existing HR Portal punches, apply existing work rules and refresh the open day.</li></ol></div>
+<div class="card" data-review-section="risks"><h2>What stays protected</h2>
+<details open><summary>A request fails or times out</summary><p>Keep saved punches. Retry after 30 seconds with backoff up to five minutes while active. A late sign-in or network return can resume sooner.</p></details>
+<details open><summary>An existing checkout is missing</summary><p>Preserve the saved pair and keep the day pending. A short day alone never creates a replacement punch. Check the official daily view if the range service continues to disagree.</p></details>
+<details open><summary>A user has edited a day</summary><p>Recognized overrides, exclusions and correction records stay separate. A manual override may still control the time shown after refresh.</p></details></div></section>
+<section id="checks" class="card" data-review-section="verification"><h2>Verification</h2><p>All 360 Node tests passed. GitHub Actions run 52884053984 exercised the actual userscript in Chromium at 1440, 390 and 320 pixels. The tests covered automatic recovery, retry after HTTP failure, missing punches, keyboard refresh, modal updates and archive preservation. The first mobile run caught an offscreen button. After changing the modal position, all three widths passed.</p><p>The browser tests use intercepted responses. Live sign-in, provider history limits and individual attendance records remain unverified.</p>
+<details open data-review-section="rollout"><summary>Release and rollback</summary><p>Review branch only. The existing attendance cache remains readable. Reverting the change leaves the new office freshness map unused. No backend migration or live HR write is required.</p></details></section>
+<footer>Userscript blob · 275247e042777c7a85467769f09817195eb11ff5<br>Reproduce with <code>node --test</code> and <code>node verify-office.mjs</code> with Playwright and Chromium available.</footer>
+</main><script>
+const toYMD = (d) => { const pad = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const safeFloat = (num) => Math.round((num + Number.EPSILON) * 1000000) / 1000000;
+const ATTENDANCE_API_WINDOW_DAYS = 90;
+const IkgWorkRules=(()=>{
+const resolvePunches = ({ officeIn = null, officeOut = null }, gasPunches) => {
+          const punches = gasPunches || [];
+          const counted = punches.filter((p) => !(p.source === "correction" && p.status === "rejected"));
+          const office = (atMs) => (atMs == null ? [] : [{ atMs, source: "office" }]);
+          const pick = (list, isBetter) => list.reduce((best, c) => (!best || isBetter(c.atMs, best.atMs) ? c : best), null);
+          const inPunch = pick([...office(officeIn), ...counted.filter((p) => p.kind === "in")], (a, b) => a < b);
+          const outPunch = pick([...office(officeOut), ...counted.filter((p) => p.kind === "out")], (a, b) => a > b);
+          const sourceOf = (p) => (p ? Object.freeze({ source: p.source, status: p.status ?? null, note: p.note ?? "" }) : null);
+          return Object.freeze({
+            startMs: inPunch?.atMs ?? null,
+            endMs: outPunch?.atMs ?? null,
+            punchSources: Object.freeze({ in: sourceOf(inPunch), out: sourceOf(outPunch) }),
+            isWFH: counted.some((p) => p.source === "wfh"),
+            corrections: punches
+              .filter((p) => p.source === "correction")
+              .map(({ kind, time, status, note }) => Object.freeze({ kind, time, status, note })),
+          });
+        };
+
+        
+return {resolvePunches};})();
+const GAS_SCHEMA_VER = 2;
+  const toMs = (t) => (t ? new Date(t).getTime() : null);
+
+  const gasTimeToMs = (dateStr, kind, time) => {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const [hh, mm, ss] = time.split(":").map(Number);
+    const hours = kind === "out" && hh >= 1 && hh < 12 ? hh + 12 : hh;
+    return new Date(y, m - 1, d, hours, mm, ss).getTime();
+  };
+
+  const isResolvedPunchRecord = (rec) => rec.gasSchemaVer === GAS_SCHEMA_VER || (!rec.gasSynced && !rec.isWFH);
+
+  const withResolvedPunches = (dateStr, rec) => {
+    const punches = (rec.gasPunches || []).map((p) => ({ ...p, atMs: gasTimeToMs(dateStr, p.kind, p.time) }));
+    const r = IkgWorkRules.resolvePunches({ officeIn: rec.officeIn ?? null, officeOut: rec.officeOut ?? null }, punches);
+    const hasBoth = r.startMs && r.endMs && r.endMs > r.startMs;
+    return {
+      ...rec,
+      startTime: r.startMs,
+      endTime: r.endMs,
+      workHours: hasBoth ? safeFloat((r.endMs - r.startMs) / 3600000) : rec.officeWorkHours ?? 0,
+      punchSources: r.punchSources,
+      isWFH: r.isWFH,
+      corrections: r.corrections,
+    };
+  };
+
+  const legacyOfficePunches = (dateStr, rec, gasPunches) => {
+    const gasMs = new Set(gasPunches.map((p) => gasTimeToMs(dateStr, p.kind, p.time)));
+    const officeOnly = (t) => (toMs(t) && !gasMs.has(toMs(t)) ? toMs(t) : null);
+    return { officeIn: officeOnly(rec.startTime), officeOut: officeOnly(rec.endTime) };
+  };
+
+  const mergeLegacyPunches = (existing, newRec, office) => {
+    const starts = [toMs(existing.startTime), office.officeIn].filter(Boolean);
+    const ends = [toMs(existing.endTime), office.officeOut].filter(Boolean);
+    const startTime = starts.length ? Math.min(...starts) : null;
+    const endTime = ends.length ? Math.max(...ends) : null;
+    return {
+      ...existing, ...newRec, ...office, startTime, endTime,
+      workHours: startTime && endTime ? safeFloat((endTime - startTime) / 3600000) : office.officeWorkHours,
+      isWFH: !!existing.isWFH,
+      gasSynced: !!existing.gasSynced,
+    };
+  };
+
+  const fillCacheGaps = (startStr, endStr, records, cache) => {
+    const recordMap = {};
+    records.forEach((r) => (recordMap[r.PK] = r));
+    let curr = new Date(startStr + "T12:00");
+    const end = new Date(endStr + "T12:00");
+
+    while (curr <= end) {
+      const dStr = toYMD(curr);
+      const existing = cache[dStr] || {};
+      const newRec = recordMap[dStr];
+
+      if (newRec) {
+        const office = {
+          officeIn: toMs(newRec.startTime),
+          officeOut: toMs(newRec.endTime),
+          officeWorkHours: parseFloat(newRec.workHours) || 0,
+        };
+        const merged = isResolvedPunchRecord(existing)
+          ? withResolvedPunches(dStr, { ...existing, ...newRec, ...office })
+          : mergeLegacyPunches(existing, newRec, office);
+
+        if (toMs(existing.startTime) !== toMs(merged.startTime) || toMs(existing.endTime) !== toMs(merged.endTime)) {
+          if (!window.ikgUpdatedDates) window.ikgUpdatedDates = new Set();
+          window.ikgUpdatedDates.add(dStr);
+        }
+        cache[dStr] = merged;
+      } else if (existing && Object.keys(existing).length > 0) {
+        cache[dStr] = existing;
+      } else {
+        cache[dStr] = null;
+      }
+
+      curr.setDate(curr.getDate() + 1);
+    }
+  };
+
+  // Calendar arithmetic uses the dashboard's local date, including across DST.
+  const officeDate = (time, offset = 0) => {
+    const day = new Date(time);
+    day.setDate(day.getDate() + offset);
+    return toYMD(day);
+  };
+  const shortOfficePair = (record) => {
+    const first = record?.officeIn ?? (!record?.isWFH && record?.startTime);
+    const last = record?.officeOut ?? (!record?.isWFH && record?.endTime);
+    return !!(first && last && last - first < 60000);
+  };
+
+  // A date is acknowledged only after its office result is saved. Older versions
+  // recorded attempts for all providers together, so never import that timestamp.
+  const officePlan = (now, checks, cache, workingDays = 0) => {
+    const batches = [];
+    let remaining = workingDays, batch = [];
+    for (let age = 0; age <= ATTENDANCE_API_WINDOW_DAYS; age++) {
+      const day = officeDate(now, -age);
+      const force = remaining > 0;
+      if (age && ![0, 6].includes(new Date(day + "T12:00").getDay())) remaining--;
+      const record = cache[day];
+      const suspect = shortOfficePair(record) || (!!record?.officeIn !== !!record?.officeOut);
+      const ttl = age === 0 ? 300000 : age <= 30 || suspect ? 86400000 : 7 * 86400000;
+      const checked = checks[day];
+      const due = force || record === undefined || !Number.isFinite(checked) || checked > now ||
+        now - checked >= ttl || (age > 0 && officeDate(checked) <= day);
+      if (due) batch.unshift(day);
+      if (!due || batch.length === 14 || age === ATTENDANCE_API_WINDOW_DAYS) {
+        if (batch.length) batches.push(batch);
+        batch = [];
+      }
+    }
+    const priority = b => b.includes(officeDate(now)) ? 0 : b.some(d => shortOfficePair(cache[d])) ? 1 : 2;
+    return batches.sort((a, b) => priority(a) - priority(b));
+  };
+
+  
+const officeMerge = (previous, lastChecks, dates, rows, started) => {
+    const cache = { ...previous }, checks = { ...lastChecks }, missing = [];
+    const records = new Map();
+    for (const row of rows) {
+      if (!row || typeof row.PK !== "string") throw new Error("Invalid office date");
+      if (!dates.includes(row.PK)) continue; // service may include the upper bound
+      const validTime = t => t == null || ((typeof t === "number" || typeof t === "string") && toMs(t) > 0);
+      if (records.has(row.PK) || !validTime(row.startTime) || !validTime(row.endTime) ||
+          (!row.startTime && !row.endTime) || (row.startTime && row.endTime && toMs(row.endTime) < toMs(row.startTime))) {
+        throw new Error("Invalid or duplicate office record");
+      }
+      records.set(row.PK, row);
+    }
+    for (const day of dates) {
+      if (checks[day] > started) continue;
+      const prior = cache[day], row = records.get(day);
+      const office = prior?.officeIn !== undefined || prior?.officeOut !== undefined ? prior :
+        legacyOfficePunches(day, prior || {}, prior?.gasPunches || []);
+      if ((office.officeIn && !row?.startTime) || (office.officeOut && !row?.endTime) ||
+          (prior?.SK && row?.SK && prior.SK !== row.SK)) {
+        missing.push(day);
+        delete checks[day];
+        continue;
+      }
+      if (row) {
+        // Only import office fields. HR Portal punches and overrides have different owners.
+        const { PK, SK, ttl, workMinutes, startTime, endTime, workHours } = row;
+        const clean = { PK, startTime, endTime, workHours };
+        if (SK != null) clean.SK = SK;
+        if (ttl != null) clean.ttl = ttl;
+        if (workMinutes != null) clean.workMinutes = workMinutes;
+        fillCacheGaps(day, day, [clean], cache);
+      } else if (prior === undefined) cache[day] = null;
+      checks[day] = started;
+    }
+    return { cache, checks, missing };
+  };
+
+      
+const el=id=>document.getElementById(id);
+const day='2026-08-04', start=Date.parse(day+'T08:44:00'), now=new Date(2026,7,17,10).getTime();
+let token=0;
+function reset(){
+  token++;
+  const old=el('scenario').value==='old';
+  el('out').textContent='08:44:06';el('worked').textContent='0.00h worked';
+  el('notice').textContent='Short attendance · check the office record';
+  el('dm-office-status').textContent=old?'Outside 90-day office history':'Under 1 min · Office · not checked yet';
+  el('explanation').textContent=old?'When viewed beyond the office window, this example can only show its saved record.':'The workday was cached before the final punch arrived.';
+  el('dm-refresh').disabled=el('run').disabled=old;
+  el('dm-refresh').textContent='Refresh this day';
+}
+function refresh(){
+  const id=++token, scenario=el('scenario').value;
+  el('dm-refresh').disabled=el('run').disabled=true;el('dm-refresh').textContent='Refreshing…';
+  el('dm-office-status').textContent='Checking office records…';
+  setTimeout(()=>{
+    if(id!==token)return;
+    const prior={officeIn:start,officeOut:start+6000,gasSchemaVer:2,gasPunches:[]};
+    const result=officeMerge({[day]:prior},{},[day],scenario==='success'?[{PK:day,startTime:start,endTime:start+32400000}]:[],now);
+    const success=!!result.checks[day];
+    if(success){el('out').textContent=new Date(result.cache[day].endTime).toTimeString().slice(0,8);el('worked').textContent=result.cache[day].workHours.toFixed(2)+'h worked';el('notice').textContent='Updated from the office record';}
+    el('dm-office-status').textContent=({success:'Office checked 17 Aug, 10:00',missing:'Incomplete office data · saved punches kept',offline:'Refresh failed · saved punches kept',auth:'Sign in to refresh office records'})[scenario];
+    el('explanation').textContent=success?'The calendar and open day now show the updated checkout.':'No saved punch was overwritten. The date stays eligible for automatic recovery.';
+    el('dm-refresh').disabled=el('run').disabled=false;el('dm-refresh').textContent='Refresh this day';
+  },350);
+}
+el('scenario').onchange=reset;el('reset').onclick=reset;el('run').onclick=el('dm-refresh').onclick=refresh;
+let dates={},cache={};
+function paint(){
+ const n=Object.keys(dates).length, count=officePlan(now,dates,cache).length;
+ el('count').textContent=n+' of 91 dates saved';el('remaining').textContent=count+' batches due';el('bar').style.width=(n*100/91)+'%';el('batch').disabled=el('resume').disabled=!count;
+}
+function save(batch){for(const d of batch){dates[d]=now;cache[d]=null;}}
+el('batch').onclick=()=>{const batch=officePlan(now,dates,cache)[0];save(batch);paint();el('batchtext').textContent='Saved '+batch[0]+' through '+batch.at(-1)+'. You can close the tab here.'};
+el('resume').onclick=()=>{const before=Object.keys(dates).length;const plan=officePlan(now,dates,cache,7);plan.forEach(save);paint();el('batchtext').textContent=before+' dates survived the interruption. Completed '+plan.length+' batches including the recent recheck.'};
+el('restart').onclick=()=>{dates={};cache={};paint();el('batchtext').textContent='Simulated four-month absence. No prior office checks.'};
+reset();paint();
+</script></body></html>
