@@ -64,6 +64,7 @@ try {
     assert.equal(await value(),end);
     assert.equal(requests.length,7);
     assert.match(await page.locator("#dm-day-overview").innerText(),/17:44:00/);
+    await page.waitForTimeout(350);
     const box=await btn.boundingBox();
     assert.ok(box.height>=44 && box.x>=0 && box.x+box.width<=width+1,JSON.stringify(box));
     const click=async()=>{await btn.focus();await btn.press("Enter");await page.waitForFunction(()=>!document.querySelector("#dm-refresh").disabled);};
@@ -78,6 +79,14 @@ try {
     assert.equal(await value(),end+60000);
     assert.match(await page.locator("#dm-day-overview").innerText(),/17:45:00/);
     assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k))["2025-01-01"].workHours,cacheKey),7);
+    // Force a failed refresh, then let the retry scheduler recover without
+    // another button click. The original record must survive while offline.
+    mode="error";await click();
+    assert.equal(await value(),end+60000);
+    mode="auto";
+    await page.clock.fastForward(305000);
+    await page.waitForFunction(({cacheKey,day,end})=>JSON.parse(localStorage.getItem(cacheKey))[day].endTime===end,{cacheKey,day,end});
+    assert.match(await status.innerText(),/Office checked/);
     assert.deepEqual(errors,[]);
     console.log("PASS",width,"automatic recovery, preserved archive, HTTP and omission, keyboard, targeted refresh and modal repaint");
     await ctx.close();

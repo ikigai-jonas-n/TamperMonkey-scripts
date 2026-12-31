@@ -4211,6 +4211,11 @@
             #ikg-day-modal { width: 330px; max-width: 92vw; border-radius: 16px; padding: 16px 18px; background: var(--bg-surface); border: 1px solid var(--border); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6); display: none; flex-direction: column; gap: 10px; }
             #ikg-day-modal.open { display: flex; max-height: 90vh; overflow-y: auto; box-sizing: border-box; }
             #ikg-day-modal > * { flex-shrink: 0; }
+            @media (max-width: 760px) {
+              #ikg-day-modal.open { position: fixed; max-height: 82vh; max-width: 90vw; padding: 14px; }
+              #ikg-day-modal .dm-override-grid { grid-template-columns: minmax(0, 1fr); }
+              #ikg-day-modal .dm-date-row { flex-wrap: wrap; }
+            }
             .dm-office { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
             #dm-office-status { flex:1 1 100px; font-size:12px; line-height:1.45; }
             #dm-refresh { min-height:44px; border:1px solid var(--border); background:var(--bg-elevated); color:var(--text-main); border-radius:9px; padding:8px 12px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
@@ -8801,12 +8806,17 @@
         // catch-up batches, even while the other providers are still syncing.
         const officeKey = "IKG_OFFICE_CHECKS_" + APP_VER;
         const readCache = () => JSON.parse(localStorage.getItem(CACHE_KEY) || "{}");
-        const readChecks = () => JSON.parse(localStorage.getItem(officeKey) || "{}");
+        const readChecks = () => {
+          try {
+            const checks = JSON.parse(localStorage.getItem(officeKey) || "{}");
+            return checks && typeof checks === "object" && !Array.isArray(checks) ? checks : {};
+          } catch { return {}; } // missing freshness simply requires another read
+        };
         const dayButton = document.getElementById("dm-refresh");
         const dayStatus = document.getElementById("dm-office-status");
         const refreshing = new Set(), problems = new Map();
         let officeQueue = Promise.resolve(), officeJob = null, retryAt = 0, retryDelay = 30000;
-        let awaitingLogin = false, officeWarning = "", nextOfficeCheck = 0;
+        let awaitingLogin = false, officeWarning = "", nextOfficeCheck = 0, openingDays = 0;
 
         const dayLimit = (day) => {
           if (day > officeDate(Date.now())) return "Future date";
@@ -8871,16 +8881,18 @@
           updateHeaderStatus(officeWarning, "var(--warn)");
         };
         const refreshOffice = (workingDays = 0) => {
+          if (workingDays) openingDays = workingDays;
           if (officeJob) return officeJob;
           officeJob = (async () => {
             try {
               if (!authToken && !(await waitForAuthToken())) throw new Error("Office sign-in pending");
-              const plan = officePlan(Date.now(), readChecks(), readCache(), workingDays);
+              const plan = officePlan(Date.now(), readChecks(), readCache(), openingDays);
               // A forced range can include recently checked dates. Leave unfinished
               // batches due even if this page is closed or a request fails.
               const pending = readChecks();
               for (const day of plan.flat()) delete pending[day];
               if (plan.length) localStorage.setItem(officeKey, JSON.stringify(pending));
+              openingDays = 0;
               const deadline = Date.now() + 27000;
               let missing = 0;
               for (const dates of plan) {
@@ -8926,7 +8938,7 @@
           }
         });
         const officeTick = () => {
-          if (!hasAutoSynced || officeJob || !authToken || document.hidden || !navigator.onLine) return;
+          if (!hasAutoSynced || officeJob || !authToken || document.hidden || navigator.onLine === false) return;
           if (awaitingLogin || Date.now() >= (retryAt || nextOfficeCheck)) refreshOffice();
         };
         document.addEventListener("visibilitychange", officeTick);
