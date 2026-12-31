@@ -92,11 +92,11 @@ try {
     if(width===1440){
       // Simulate an installation with old checks after a four-month absence.
       // Interrupt request three, close the page and reuse only persistent storage.
-      const openAgain=async()=>{
+      const openAgain=async(time)=>{
         const tab=await ctx.newPage();
         tab.on("pageerror",e=>errors.push(e.message));
         tab.setDefaultTimeout(12000);
-        await tab.clock.install({time:new Date("2026-08-17T12:00:00+08:00")});
+        await tab.clock.install({time:new Date(time)});
         await tab.goto(root);
         await tab.evaluate(installBoundary,{schema,version,day,start,cacheKey,seed:false});
         await tab.addScriptTag({content:source});
@@ -110,14 +110,15 @@ try {
       },checksKey);
       await page.close();
       requests.length=0;mode="interrupt";
-      const interrupted=await openAgain();
+      const interrupted=await openAgain("2026-08-17T12:00:00+08:00");
       await interrupted.waitForFunction(()=>document.querySelector("#ikg-header-status").innerText.includes("Office incomplete"));
       assert.equal(requests.length,3);
       assert.equal(await interrupted.evaluate(k=>Object.keys(JSON.parse(localStorage.getItem(k))).length,checksKey),28);
       await interrupted.close();
       requests.length=0;mode="auto";
-      const reopened=await openAgain();
+      const reopened=await openAgain("2026-08-17T13:00:00+08:00");
       await reopened.waitForFunction(k=>Object.keys(JSON.parse(localStorage.getItem(k)||"{}")).length===91,checksKey);
+      console.log("Reopened request ranges",JSON.stringify(requests));
       assert.ok(requests.every(([from,to])=>!(from<="2026-07-28" && "2026-07-28"<to)),"Previously saved historical batch was unnecessarily repeated");
       assert.equal(await reopened.evaluate(k=>JSON.parse(localStorage.getItem(k))["2025-01-01"].workHours,cacheKey),7);
       console.log("PASS closed page after two batches and resumed from disk on reopening");
