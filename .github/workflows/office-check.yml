@@ -1,0 +1,21 @@
+name: Standalone verification
+on:
+  push:
+    branches: [verify-personal-attendance]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium firefox
+          echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
+      - run: node verify-personal.mjs
+      - run: BROWSER=firefox node verify-personal.mjs
+      - run: npx --yes wrangler@4 deploy --config wrangler.personal.toml --dry-run
