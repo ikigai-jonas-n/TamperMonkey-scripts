@@ -23,7 +23,7 @@ function setup(t){
   const calls=[];
   let response={records:[row]};
   t.mock.method(globalThis,"fetch",async(url,opts)=>{
-    assert.equal(opts.redirect,"error");
+    assert.equal(opts.redirect,"manual");
     assert.equal(opts.headers.authorization,env.OFFICE_AUTH);
     const p=new URL(url).searchParams;
     calls.push([p.get("from"),p.get("to")]);

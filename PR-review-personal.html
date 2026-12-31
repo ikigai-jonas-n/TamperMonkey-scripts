@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Personal attendance · Review</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+<meta name="review-source-commit" content="0000000000000000000000000000000000000000">
+<meta name="review-data" content="synthetic"><meta name="review-browser-proof" content="blocked">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:960px;background:#10151e;color:#f1f5ff;font:16px/1.55 system-ui;padding:18px}header,footer,nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}header,footer{justify-content:space-between}nav{margin:18px 0}section,aside{padding:clamp(14px,4vw,38px);background:#192233;border:1px solid #34445d;border-radius:22px;margin-bottom:18px}
+aside{background:#10151e;max-width:390px;padding:18px;margin:12px auto}p,li{color:#bdcbe0}b,small{color:#78e2cd}small{letter-spacing:.09em}h1,h2{line-height:1.12;letter-spacing:-.03em}h1{font-size:clamp(29px,5vw,52px)}button{background:#23314a;color:white;font:inherit;font-size:14px;border-radius:12px;padding:9px 12px;border:1px solid #46536b;min-height:44px;cursor:pointer}button[aria-current=true],#act{background:#3266df}strong{font-size:24px}code{overflow-wrap:anywhere}output{display:block;margin:16px 0;color:#ffd39a}#act{width:100%}footer{padding-bottom:22px}button:focus-visible{outline:3px solid #78e2cd}
+</style>
+<header><b>Attendance / Personal</b><small>OFFLINE REVIEW</small></header><nav></nav>
+<section data-review-section="summary"><small>01 / SCOPE</small><h1>Close the laptop.<br>Keep your own records.</h1>
+<p>Previously the browser had to be running to fetch punches. A personal Worker can read Office history on a schedule. Open the dashboard from the phone without an extension.</p>
+<b>One owner per deployment</b><p>Share the code. Each colleague runs a separate account, database and access key. The original browser extension stays unchanged. This is a review build with no production connection.</p></section>
+<section data-review-section="visual"><small>02 / INTERACTIVE · SYNTHETIC</small><h2>Try the phone flow</h2>
+<p>Before, a closed browser left the last cached checkout on screen. Now unlock the standalone view, inspect its source status and try a refresh. This illustration makes no requests.</p>
+<aside><small id="badge">PRIVATE WORKSPACE</small><h2 id="title">My attendance</h2><p id="copy">Your own Worker key unlocks your dashboard.</p><strong id="time"></strong><output aria-live="polite">Demo key supplied</output>
+<button id="act">Unlock dashboard</button></aside>
+<div class="row"><button id="expire">Expired access</button><button id="closed">Run hourly job</button><button id="reset">Lock</button></div>
+<p>On a small screen the status strip stays above the dashboard. The day panel scrolls. Desktop keeps the calendar and summary side by side. Lock reloads the page and drops the in-memory provider view.</p></section>
+<section data-review-section="frontend-flow"><small>03 / FLOW</small><h2>What you see</h2><ol><li>Unlock with the deployment key. Failed authentication keeps the dashboard closed.</li><li>Read the saved snapshot. Empty or stale history triggers a full check. The source strip marks partial totals when HR and Deel are disconnected.</li><li>Calendar, PTO, overtime, analytics, audit, rules and settings use the existing domain code. Tap a date to refresh Office only. Failed refresh keeps saved data.</li><li>Manual Sync Data checks the whole range. On return the tab reloads the Worker snapshot. Settings and overrides stay on this device.</li></ol></section>
+<section data-review-section="backend"><small>04 / DATA PATH</small><h2>One Worker, one D1 database</h2>
+<p>At minute 17 each hour, Cron calls the scheduled handler. Seven bounded HTTPS reads cover 91 Taipei dates. Each Office row must match the configured owner. The Worker projects dates and punch times, rejects missing known punches and guards D1 writes against stale snapshots. A day refresh leaves the full-history timestamp alone.</p>
+<p>The optional approved export supplies HR punches, corrections, leave, entitlements and overtime. It must be complete, current and owner-matched. No browser session forwarding. A separate deployment key gates same-origin POST reads and refreshes. The API has no attendance upload or account registration.</p></section>
+<section data-review-section="verification"><small>05 / EVIDENCE</small><h2>Checks and limits</h2>
+<p id="proof">Node tests cover identity, failure, stale writes, scheduled reads and source separation. Browser and runtime checks are pending.</p>
+<p><code>node verify.mjs</code> · <code>node verify-personal.mjs</code> · <code>node verify-personal-runtime.mjs</code> · <code>node verify-review.mjs PR-review-personal.html</code></p>
+<p>All fixtures are synthetic. No real provider calls, production deployment, CPU measurements, authenticated phone tests or sign-in renewal. The walkthrough is an illustration, separate from app browser tests.</p></section>
+<section data-review-section="risks"><small>06 / PRIVACY</small><h2>Who can see the records?</h2>
+<p>The owner of each deployment and its infrastructure provider process the data. A shared backend could expose everyone's records to its administrator. Do not share your instance or credentials. Keep the extension local if external storage is prohibited.</p>
+<p>Company-approved unattended Office access is required. The HR and Deel adapter needs an approved feed. Browser-only sign-in, remote alarm packs and confetti are excluded. Alarms require an active tab. Manual edits are device-local. No guaranteed feature parity.</p></section>
+<section data-review-section="rollout"><small>07 / RELEASE</small><h2>Before real data</h2><p>Review the pinned commit and follow PERSONAL-ATTENDANCE.md. Get employer approval, provision a private account and restrict access. Test denied reads, two hours with devices closed, source freshness, date boundaries and actual Free-tier usage. Keep the original extension available.</p><p>To stop, remove the trigger, revoke credentials, delete the Worker and database, then clear site data. No changes to Gist publishing.</p></section>
+<footer><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button><button id="all">All pages</button></footer>
+<script>
+const $=id=>document.getElementById(id),slides=[...document.querySelectorAll("section")];
+let index=0,open=false,fresh=false;
+const tabs=slides.map((s,i)=>{const b=document.createElement("button");b.textContent=["Overview","Demo","Flow","Backend","Tests","Privacy","Rollout"][i];b.onclick=()=>show(i);document.querySelector("nav").append(b);return b});
+function show(i){index=i;slides.forEach((s,n)=>{s.hidden=i!==-1&&i!==n;tabs[n].setAttribute("aria-current",String(n===i))});$("page").textContent=i<0?"All":(i+1)+" / 7";scrollTo(0,0)}
+$("prev").onclick=()=>show(index<1?6:index-1);$("next").onclick=()=>show((index+1)%7);$("all").onclick=()=>show(-1);
+function paint(msg){$("badge").textContent=open?"OFFICE · HR + DEEL DISCONNECTED":"PRIVATE WORKSPACE";$("title").textContent=open?"Tuesday, 4 August":"My attendance";$("copy").textContent=open?"Clock in / Clock out":"Your own Worker key unlocks your dashboard.";$("time").textContent=open?(fresh?"08:44 → 17:44":"08:44 → 08:44"):"";$("act").textContent=open?"Refresh this day":"Unlock dashboard";document.querySelector("output").textContent=msg}
+$("act").onclick=()=>{if(open){fresh=true;paint("Office checked · 9h worked")}else{open=true;paint(fresh?"Office history updated":"Under 1 min · check this date")}};
+$("reset").onclick=()=>{open=false;paint("Locked")};$("closed").onclick=()=>{fresh=true;paint("Hourly job finished · saved on your Worker")};$("expire").onclick=()=>paint("Refresh failed · saved punches kept");show(0);
+</script></html>

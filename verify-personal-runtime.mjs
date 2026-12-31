@@ -22,11 +22,11 @@ try {
   await db.prepare(readFileSync("personal-schema.sql","utf8")).run();
   const service=await runtime.getWorker();
   const scheduled=await service.scheduled({cron:"17 * * * *",scheduledTime:new Date()});
-  console.log("scheduled",scheduled.outcome,calls);
+  assert.equal(scheduled.outcome,"ok");
   await scheduled.waitUntil;
   const post=secret=>runtime.dispatchFetch(origin+"/api/load",{method:"POST",headers:{Origin:origin,Authorization:"Bearer "+secret}});
   assert.equal((await post("wrong")).status,401);
-  const response=await post(key); console.log("result",calls,await response.clone().text());
+  const response=await post(key);
   assert.equal(response.status,200);
   assert.equal((await response.json()).records.length,7);
   assert.equal(calls,7);

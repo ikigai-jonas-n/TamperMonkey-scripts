@@ -16,7 +16,6 @@ try {
     await page.clock.setFixedTime(new Date("2026-08-17T12:00:00+08:00"));
     await page.route("**/*",route=>{
       const req=route.request(),u=new URL(req.url());
-      if(u.pathname.startsWith("/api/")) console.log(width,u.pathname);
       if(u.origin!==origin) {
         assert.ok(!req.headers().authorization);
         if(u.hostname==="cdn.jsdelivr.net")return route.fulfill({json:[{date:"20260101",isHoliday:true}]});
@@ -34,8 +33,6 @@ try {
       return route.abort();
     });
     await page.goto(origin);
-    page.on("console",m=>{if(m.text().startsWith("INPUT"))console.log(m.text())});
-    await page.evaluate(()=>{for(const type of ["click","touchend","pointerdown"])document.addEventListener(type,e=>console.log("INPUT",e.type,e.target.id,e.target.className),true);});
     await page.tap("#unlock");
     await page.waitForSelector("main [role=alert]:not(:empty)");
     await page.fill("#key","demo");
@@ -43,9 +40,8 @@ try {
     await page.tap('.ikg-day[data-date="'+date+'"]');
     await page.waitForTimeout(450);
     await page.tap("#dm-refresh");
-    await page.waitForTimeout(350);
-    console.log(await page.textContent("#dm-office-status"),calls);
     await page.waitForSelector('#dm-office-status:has-text("failed")');
+    assert.match(await page.innerText("#dm-day-overview"),/08:44:06/);
     await page.tap("#dm-refresh");
     await page.waitForSelector('#dm-office-status:has-text("checked")');
     assert.equal(calls,2);

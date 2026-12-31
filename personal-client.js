@@ -67,6 +67,7 @@ function start(key,initial) {
         store(DEEL_BALANCES_KEY,{entitlements:extra.entitlements,syncedAt:extra.asOf});
       } else for(const k of [DAY_NOTES_KEY,DEEL_PTO_LIST_KEY,DEEL_OVERTIME_LIST_KEY,DEEL_BALANCES_KEY]) localStorage.removeItem(k);
       store(CACHE_KEY,cache);
+      window.ikgUpdatedDates?.clear();
       const age=t=>t?(Date.now()-t>7200000?"Stale · ":"")+new Date(t).toLocaleString():"Pending";
       select("personal").textContent="Office history · "+age(data.updated)+" · "+(extra?"HR + Deel · "+age(extra.asOf):"HR + Deel disconnected · totals partial");
       renderCalendar();

@@ -9,7 +9,7 @@ function config(env) {
 async function read(url, headers) {
   const u = new URL(url);
   requireValid(u.protocol === "https:" && !u.username && !u.password);
-  const res = await fetch(u, {headers, redirect:"error", signal:AbortSignal.timeout(8000)});
+  const res = await fetch(u, {headers, redirect:"manual", signal:AbortSignal.timeout(8000)});
   requireValid(res.ok);
   const data = await res.json();
   requireValid(data && !data.error && !data.hasMore && !data.nextToken && !data.LastEvaluatedKey);
@@ -82,7 +82,6 @@ export async function sync(env, target, time=Date.now()) {
     await save(env,"extra",time,data,state.extra);
   });
   const results = await Promise.allSettled(tasks.map(run=>run()));
-  for(const r of results)if(r.status==="rejected")console.warn("Fixture failure",r.reason?.message);
   if (!target && results[0].status==="fulfilled") await save(env,"full",time,true,state.full);
   requireValid(results.every(r=>r.status==="fulfilled"));
 }
