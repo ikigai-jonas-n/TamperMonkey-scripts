@@ -13,9 +13,12 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-package-lock playwright@1.62.1
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save --no-package-lock playwright@1.62.1 miniflare@4 wrangler@4
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium firefox
           echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
+      - run: MINIFLARE_MODULE="$RUNNER_TEMP/pw/node_modules/miniflare" node verify-personal-runtime.mjs
+      - run: "$RUNNER_TEMP/pw/node_modules/.bin/wrangler deploy --config wrangler.personal.toml --dry-run"
       - run: node verify-personal.mjs
+        if: always()
       - run: BROWSER=firefox node verify-personal.mjs
-      - run: npx --yes wrangler@4 deploy --config wrangler.personal.toml --dry-run
+        if: always()

@@ -16,6 +16,7 @@ try {
     await page.clock.setFixedTime(new Date("2026-08-17T12:00:00+08:00"));
     await page.route("**/*",route=>{
       const req=route.request(),u=new URL(req.url());
+      if(u.pathname.startsWith("/api/")) console.log(width,u.pathname);
       if(u.origin!==origin) {
         assert.ok(!req.headers().authorization);
         if(u.hostname==="cdn.jsdelivr.net")return route.fulfill({json:[{date:"20260101",isHoliday:true}]});
@@ -38,7 +39,10 @@ try {
     await page.fill("#key","demo");
     await page.tap("#unlock");
     await page.tap('.ikg-day[data-date="'+date+'"]');
+    await page.waitForTimeout(450);
     await page.tap("#dm-refresh");
+    await page.waitForTimeout(350);
+    console.log(await page.textContent("#dm-office-status"),calls);
     await page.waitForSelector('#dm-office-status:has-text("failed")');
     await page.tap("#dm-refresh");
     await page.waitForSelector('#dm-office-status:has-text("checked")');
