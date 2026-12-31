@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none';form-action 'none';base-uri 'none'">
-<meta name="review-source-blob" content="275247e042777c7a85467769f09817195eb11ff5"><meta name="review-data" content="synthetic"><meta name="review-browser-proof" content="blocked">
+<meta name="review-source-blob" content="275247e042777c7a85467769f09817195eb11ff5"><meta name="review-data" content="synthetic"><meta name="review-browser-proof" content="passed">
 <title>Attendance Pro · Recovering missed syncs</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172947;font:16px/1.5 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:32px 24px 64px}
@@ -50,7 +50,7 @@ ol{padding-left:22px;margin:0}li{padding:4px}details{border-top:1px solid #dbe2e
 <details open><summary>A request fails or times out</summary><p>Keep saved punches. Retry after 30 seconds with backoff up to five minutes while active. A late sign-in or network return can resume sooner.</p></details>
 <details open><summary>An existing checkout is missing</summary><p>Preserve the saved pair and keep the day pending. A short day alone never creates a replacement punch. Check the official daily view if the range service continues to disagree.</p></details>
 <details open><summary>A user has edited a day</summary><p>Recognized overrides, exclusions and correction records stay separate. A manual override may still control the time shown after refresh.</p></details></div></section>
-<section id="checks" class="card" data-review-section="verification"><h2>Verification</h2><p>360 Node tests passed. Chromium verification in progress.</p><p>The browser tests use intercepted responses. Live sign-in, provider history limits and individual attendance records remain unverified.</p>
+<section id="checks" class="card" data-review-section="verification"><h2>Verification</h2><p>All 360 Node tests passed. GitHub Actions run 52884053984 exercised the actual userscript in Chromium at 1440, 390 and 320 pixels. The tests covered automatic recovery, retry after HTTP failure, missing punches, keyboard refresh, modal updates and archive preservation. The first mobile run caught an offscreen button. After changing the modal position, all three widths passed.</p><p>The browser tests use intercepted responses. Live sign-in, provider history limits and individual attendance records remain unverified.</p>
 <details open data-review-section="rollout"><summary>Release and rollback</summary><p>Review branch only. The existing attendance cache remains readable. Reverting the change leaves the new office freshness map unused. No backend migration or live HR write is required.</p></details></section>
 <footer>Userscript blob · 275247e042777c7a85467769f09817195eb11ff5<br>Reproduce with <code>node --test</code> and <code>node verify-office.mjs</code> with Playwright and Chromium available.</footer>
 </main><script>
