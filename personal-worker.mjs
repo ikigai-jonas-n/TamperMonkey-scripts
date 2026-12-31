@@ -82,6 +82,7 @@ export async function sync(env, target, time=Date.now()) {
     await save(env,"extra",time,data,state.extra);
   });
   const results = await Promise.allSettled(tasks.map(run=>run()));
+  for(const r of results)if(r.status==="rejected")console.warn("Fixture failure",r.reason?.message);
   if (!target && results[0].status==="fulfilled") await save(env,"full",time,true,state.full);
   requireValid(results.every(r=>r.status==="fulfilled"));
 }

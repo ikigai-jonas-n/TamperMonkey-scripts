@@ -6,7 +6,7 @@ const pw=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwr
 const browser=await pw[process.env.BROWSER||"chromium"].launch();
 try {
   for(const width of [390,320,1440]){
-    const page=await browser.newPage({timezoneId:"Asia/Taipei",viewport:{width,height:844},hasTouch:true});
+    const page=await browser.newPage({timezoneId:"Asia/Taipei",...(process.env.BROWSER==="firefox"?{}:{isMobile:width<700}),viewport:{width,height:844},hasTouch:true});
     const errors=[];
     page.setDefaultTimeout(8000);
     page.on("pageerror",e=>{console.error(e.message,e.stack); errors.push(e.message);});
@@ -34,6 +34,8 @@ try {
       return route.abort();
     });
     await page.goto(origin);
+    page.on("console",m=>{if(m.text().startsWith("INPUT"))console.log(m.text())});
+    await page.evaluate(()=>{for(const type of ["click","touchend","pointerdown"])document.addEventListener(type,e=>console.log("INPUT",e.type,e.target.id,e.target.className),true);});
     await page.tap("#unlock");
     await page.waitForSelector("main [role=alert]:not(:empty)");
     await page.fill("#key","demo");
