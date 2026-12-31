@@ -20,11 +20,18 @@ jobs:
       - name: Provision real Chromium
         if: ${{ hashFiles('verify-browser.mjs') != '' }}
         run: |
-          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-package-lock playwright@1.62.1
-          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-package-lock playwright@1.62.1 miniflare@4 wrangler@4.177.0
+          "$RUNNER_TEMP/playwright/node_modules/.bin/playwright" install --with-deps chromium firefox
           echo "PLAYWRIGHT_MODULE=$RUNNER_TEMP/playwright/node_modules/playwright" >> "$GITHUB_ENV"
       - name: Verify actual userscript and offline tests
         run: node verify.mjs
+      - name: Check standalone dashboard, scheduled Worker, D1 and offline review
+        run: |
+          node verify-personal.mjs
+          BROWSER=firefox node verify-personal.mjs
+          MINIFLARE_MODULE="$RUNNER_TEMP/playwright/node_modules/miniflare" node verify-personal-runtime.mjs
+          "$RUNNER_TEMP/playwright/node_modules/.bin/wrangler" deploy --dry-run --config wrangler.personal.toml
+          node verify-personal-review.mjs
       - name: Verify this PR includes a changed review artifact
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}

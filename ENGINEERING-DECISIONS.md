@@ -47,3 +47,9 @@ For each new decision or actual incident, use: **Date / issue / evidence / choic
 
 - Local Chromium provisioning was blocked; the same real-browser tests were moved to a separate read-only Actions job instead of substituting a DOM mock. Run 52262913487 executed 377/377 Node tests and real Chromium 151 at all four desktop/mobile and PTO scenarios. The review artifact static check passed.
 - Release tests cover retry without a second increment, stale Gist rejection, targeted batch publication, prepared source hashes, wrong credentials and README checks. The exact workflow Git commit step passed against an isolated bare Git remote; a racing main write rejected the stale push. The Gist API and main-write permissions await a user-approved real release.
+
+### Standalone personal dashboard
+
+- Separate deployments avoid making the project maintainer an administrator of other people's records. Each person must independently control their cloud account and reviewed code. No shared registration, provider credential capture or uploads.
+- A scheduled process cannot rely on the extension's browser session. Require sanctioned read-only access. Show partial totals until the owner can supply a separate HR and leave export. Test the actual scheduled entry point in workerd as well as the pure merge and browser paths.
+- Build the web target from explicit boundaries of the existing userscript. Do not copy or change the calculation engine. A changed source boundary must fail the build so browser-only login code cannot drift in unnoticed.

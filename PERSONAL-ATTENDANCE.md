@@ -1,0 +1,63 @@
+# Personal attendance · Cloudflare
+
+**One owner per Cloudflare account and database.** Share the source, never your deployed URL or key. There is no sign-up, telemetry, upload, or shared administrator service. The existing extension is unchanged. A colleague can keep it local, or independently review and deploy their own copy. Do not centrally host employee accounts. Anyone who controls a deployment can read its D1 records and alter its code. Cloudflare processes the data. This is not end-to-end encryption. Get employer approval before using any external infrastructure for company data.
+
+## Before deployment
+
+- Obtain a sanctioned, read-only, single-person Office integration with unattended access to the same range contract as the userscript. Confirm it can return the exact owner identifier on every row. The application cannot mint or renew credentials. Browser sessions, cookies, passwords and captured SSO tokens are unsuitable. If unavailable, keep using the extension. No background fetch can solve expired or prohibited authorization.
+- Optional HR and Deel coverage requires a **separate approved export** described below. No such endpoint was verified. Without it the mobile view is Office-only. Treat totals, missing-punch warnings, leave and flex as provisional. Do not use them for payroll. Test synthetic data first.
+- Use a personal account on Workers Free. D1 stores one current Office snapshot, a full-check timestamp and optionally one supplement. An hourly, minute-17 UTC trigger makes seven sequential read-only requests (14 dates maximum each) covering today in Taipei through 90 days ago. The supplement adds one request. Expect 168 Office calls/day before manual sync. Check provider quotas, Workers CPU time and D1 limits, including the per-row size limit. No paid plan is provisioned. Verify actual usage after deployment. Use a device set to Taipei time for the existing UI rules.
+
+## Local verification
+
+Use Node 24 and install Playwright, Miniflare and Wrangler in temporary tooling outside this checkout. As in the PR workflow, set PLAYWRIGHT_MODULE and MINIFLARE_MODULE to their installed package paths. Install Chromium and Firefox with Playwright. None are installed into the userscript.
+
+```sh
+node verify.mjs
+node verify-personal.mjs
+BROWSER=firefox node verify-personal.mjs
+node verify-personal-runtime.mjs
+wrangler deploy --dry-run --config wrangler.personal.toml
+```
+
+The browser command runs the build. Its literal source boundaries must be reviewed whenever the userscript changes. The standalone build excludes login automation and token listeners. It retains work rules, calendar, manual edits, net ledger, audit, analytics, leave and overtime rendering, settings, application links and calendar exports. Browser alarms require an open active tab and audio permission. Remote alarm packs and third-party confetti scripts are disabled. The app does not replace provider login, submit requests or clock anyone in. It does not import the laptop's overrides, old archive or preferences. Local overrides, settings and custom assets persist on the device. Lock closes the view, not these device-local settings. Use a private device. No offline HTML cache or service worker holds employee records.
+
+## Deploy only to your own account
+
+Install Wrangler on a trusted workstation, review the pinned commit, and build from the repository root. Never deploy an unreviewed update automatically. This is separate from Gist publishing.
+
+```sh
+wrangler login
+node personal-build.mjs
+cp wrangler.personal.toml wrangler.private.toml
+wrangler d1 create my-attendance --config wrangler.private.toml
+```
+
+Set the generated database ID in the ignored private config. Use a unique Worker name. Keep a single DB binding. Before enabling real credentials, protect the Worker URL with Cloudflare Access restricted to your own identity, including any alternate routes. Preview URLs are disabled. Initial deployment without secrets fails closed. Use interactive secret prompts. Do not put secret values into commands, commits, logs or chat.
+
+```sh
+wrangler d1 execute my-attendance --remote --file personal-schema.sql --config wrangler.private.toml
+wrangler deploy --config wrangler.private.toml
+for name in OWNER OFFICE_ORIGIN OFFICE_AUTH ACCESS_KEY; do
+  wrangler secret put "$name" --config wrangler.private.toml
+done
+```
+
+- OWNER is the exact authorized Office SK. Never reassign an existing DB or device origin to another person.
+- OFFICE_ORIGIN is the approved HTTPS API origin, without the path. OFFICE_AUTH is the complete approved Authorization header value. Redirects are rejected. The fixed path is GET /attendance/range with from inclusive and to next-day. The records array must contain PK dates, SK, startTime and/or endTime in epoch milliseconds. No returned identifiers or unrelated fields are copied into Office payloads. D1 retains OWNER for isolation.
+- ACCESS_KEY is a **new random 32-byte secret** generated by a password manager, at least 43 base64url characters. It only unlocks this deployment. Do not reuse a GitHub token. Save it in your password manager. Use HTTPS. Rotate it if exposed.
+- Open the Worker on the phone, unlock, check Office history freshness, tap a day and refresh, then use Add to Home Screen. A network connection is required to view fresh data. Before relying on it, close all devices for two trigger intervals and compare timestamps against the official daily report. Verify denied access from a different browser. Check failed scheduled events in Cloudflare. Do not log bodies, authorization headers or responses.
+
+## Optional supplement contract
+
+Set EXPORT_URL and EXPORT_AUTH with the same secret commands only for a trusted, owner-scoped, HTTPS GET endpoint authorized by your employer. The Worker has no generic proxy or browser upload route. This is a proposed adapter contract, not an existing Google or Deel API. Supply a complete, sanitized and minimized snapshot, no arbitrary HTML, credentials, employee lists or unrelated fields. The underlying trusted exporter must validate record ownership. Example shape (substitute a current epoch timestamp for asOf) is shown below.
+
+```json
+{"owner":"fixture","asOf":0,"complete":true,"hr":[],"leave":[],"details":[],"entitlements":[],"overtime":[]}
+```
+
+Each hr item has date, records and requests matching classifyGasPunches. Include only dates inside the Office window. leave uses the time-off list consumed by toDeelPtoList. details is an array of {id,description,dailies:[{date,hours}]}. entitlements includes applicable carryover summaries. overtime is the normalized array produced by toOvertimeItem. Use the minimum necessary dates. The adapter must apply retention to leave and overtime. Only a complete snapshot less than one day old and no older than the prior export is accepted. Without both secrets this data is hidden. Remove the extra row to erase it.
+
+## Recovery and removal
+
+Failed Office batches keep the last complete snapshot. Previously known punches cannot disappear silently. Deliberate deletions require reconciliation with the provider. Day reads update Office only. The history watermark changes only after a full Office pass. A simultaneous stale writer fails and retries on a later sync. Check the displayed date and manual sync after rotating provider access. A missing source never implies zero leave. Restore the previous Worker version or remove the trigger and Worker to stop reads. Revoke credentials, delete the personal D1 database including applicable provider backups per retention policy, and clear site data to remove local preferences. Reverting this PR alone will not remove deployed resources.
