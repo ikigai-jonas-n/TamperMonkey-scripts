@@ -23,6 +23,7 @@ try {
         assert.equal(route.request().method(),"GET");
         const from=u.searchParams.get("from"), to=u.searchParams.get("to");
         requests.push([from,to]);
+        if(mode==="interrupt" && requests.length===3)return route.abort();
         if(mode==="error")return route.fulfill({status:503,json:{records:[]}});
         const records=from<=day && day<to && mode!=="omitted" ? [{PK:day,startTime:start,endTime:mode==="manual"?end+60000:end,workHours:9}] : [];
         return route.fulfill({json:{records}});
@@ -31,9 +32,9 @@ try {
     });
     await page.clock.install({time:new Date("2026-08-17T10:00:00+08:00")});
     await page.goto(root);
-    await page.evaluate(({schema,version,day,start,cacheKey})=>{
+    const installBoundary=({schema,version,day,start,cacheKey,seed})=>{
       const set=(key,val)=>localStorage.setItem(key,JSON.stringify(val));
-      set(cacheKey,{[day]:{officeIn:start,officeOut:start+6000,startTime:start,endTime:start+6000,gasSchemaVer:2,gasSynced:true,gasPunches:[],workHours:.001667},"2025-01-01":{workHours:7}});
+      if(seed)set(cacheKey,{[day]:{officeIn:start,officeOut:start+6000,startTime:start,endTime:start+6000,gasSchemaVer:2,gasSynced:true,gasPunches:[],workHours:.001667},"2025-01-01":{workHours:7}});
       set("IKG_HOLIDAYS_2026",{"2026-01-01":"fixture"});
       set("IKG_APP_SETTINGS_"+schema,{autoSetAlarm:false,soundType:"classic",syncDays:7});
       set("IKG_ALARM_SOUND_MIGRATION",{version:1,previous:"classic",decided:true});
@@ -48,7 +49,8 @@ try {
       window.GM_removeValueChangeListener=()=>{};
       window.GM_openInTab=()=>{throw Error("Unexpected external tab");};
       window.unsafeWindow=window;
-    },{schema,version,day,start,cacheKey});
+    };
+    await page.evaluate(installBoundary,{schema,version,day,start,cacheKey,seed:true});
     await page.addScriptTag({content:source});
     const cell=page.locator('.ikg-day[data-date="'+day+'"]');
     await cell.waitFor({state:"visible"});
@@ -87,6 +89,39 @@ try {
     await page.clock.fastForward(305000);
     await page.waitForFunction(({cacheKey,day,end})=>JSON.parse(localStorage.getItem(cacheKey))[day].endTime===end,{cacheKey,day,end});
     assert.match(await status.innerText(),/Office checked/);
+    if(width===1440){
+      // Simulate an installation with old checks after a four-month absence.
+      // Interrupt request three, close the page and reuse only persistent storage.
+      const openAgain=async()=>{
+        const tab=await ctx.newPage();
+        tab.on("pageerror",e=>errors.push(e.message));
+        tab.setDefaultTimeout(12000);
+        await tab.clock.install({time:new Date("2026-08-17T12:00:00+08:00")});
+        await tab.goto(root);
+        await tab.evaluate(installBoundary,{schema,version,day,start,cacheKey,seed:false});
+        await tab.addScriptTag({content:source});
+        await tab.evaluate(()=>window.dispatchEvent(new CustomEvent("IKG_Token_Found",{detail:"offline-fixture"})));
+        return tab;
+      };
+      await page.evaluate(key=>{
+        const checks=JSON.parse(localStorage.getItem(key));
+        for(const date of Object.keys(checks))checks[date]-=120*86400000;
+        localStorage.setItem(key,JSON.stringify(checks));
+      },checksKey);
+      await page.close();
+      requests.length=0;mode="interrupt";
+      const interrupted=await openAgain();
+      await interrupted.waitForFunction(()=>document.querySelector("#ikg-header-status").innerText.includes("Office incomplete"));
+      assert.equal(requests.length,3);
+      assert.equal(await interrupted.evaluate(k=>Object.keys(JSON.parse(localStorage.getItem(k))).length,checksKey),28);
+      await interrupted.close();
+      requests.length=0;mode="auto";
+      const reopened=await openAgain();
+      await reopened.waitForFunction(k=>Object.keys(JSON.parse(localStorage.getItem(k)||"{}")).length===91,checksKey);
+      assert.ok(requests.every(([from,to])=>!(from<="2026-07-28" && "2026-07-28"<to)),"Previously saved historical batch was unnecessarily repeated");
+      assert.equal(await reopened.evaluate(k=>JSON.parse(localStorage.getItem(k))["2025-01-01"].workHours,cacheKey),7);
+      console.log("PASS closed page after two batches and resumed from disk on reopening");
+    }
     assert.deepEqual(errors,[]);
     console.log("PASS",width,"automatic recovery, preserved archive, HTTP and omission, keyboard, targeted refresh and modal repaint");
     await ctx.close();
