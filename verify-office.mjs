@@ -2,23 +2,23 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
+const {chromium,firefox}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || "playwright");
 const source=readFileSync(new URL("IKG-attendance.user.js",import.meta.url),"utf8");
 const version=source.match(/@version\s+(\S+)/)[1], schema=source.match(/const APP_VER = "([^"]+)"/)[1];
 const cacheKey="IKG_ATTENDANCE_CACHE_"+schema, checksKey="IKG_OFFICE_CHECKS_"+schema;
 const day="2026-08-04", start=Date.parse(day+"T08:44:00+08:00"), end=start+9*3600000;
 const root="https://office-fixture.invalid/";
-const browser=await chromium.launch({headless:true});
+const browser=await (process.env.BROWSER==="firefox"?firefox:chromium).launch({headless:true});
 try {
   for (const width of [1440,390,320]) {
-    const ctx=await browser.newContext({timezoneId:"Asia/Taipei",viewport:{width,height:844},serviceWorkers:"block"});
+    const ctx=await browser.newContext({hasTouch:width<700,...(process.env.BROWSER==="firefox"?{}:{isMobile:width<700}),timezoneId:"Asia/Taipei",viewport:{width,height:844},serviceWorkers:"block"});
     const page=await ctx.newPage(), errors=[], requests=[];
     page.on("pageerror",e=>{ errors.push(e.message); console.error(e.message); });
     page.setDefaultTimeout(12000);
     let mode="auto";
     await ctx.route("**/*",async route=>{
       const u=new URL(route.request().url());
-      if(u.href===root)return route.fulfill({contentType:"text/html",body:"<!doctype html><html><head></head><body></body></html>"});
+      if(u.href===root)return route.fulfill({contentType:"text/html",body:"<!doctype html><html><head><meta name=viewport content=width=device-width></head><body></body></html>"});
       if(u.pathname==="/attendance/range"){
         assert.equal(route.request().method(),"GET");
         const from=u.searchParams.get("from"), to=u.searchParams.get("to");
@@ -54,7 +54,7 @@ try {
     await page.addScriptTag({content:source});
     const cell=page.locator('.ikg-day[data-date="'+day+'"]');
     await cell.waitFor({state:"visible"});
-    await cell.click();
+    if(width<700)await cell.tap();else await cell.click();
     const btn=page.locator("#dm-refresh"), status=page.locator("#dm-office-status");
     await btn.waitFor({state:"visible"});
     assert.match(await status.innerText(),/Under 1 min/);
@@ -69,7 +69,7 @@ try {
     await page.waitForTimeout(350);
     const box=await btn.boundingBox();
     assert.ok(box.height>=44 && box.x>=0 && box.x+box.width<=width+1,JSON.stringify(box));
-    const click=async()=>{await btn.focus();await btn.press("Enter");await page.waitForFunction(()=>!document.querySelector("#dm-refresh").disabled);};
+    const click=async()=>{if(width<700)await btn.tap();else {await btn.focus();await btn.press("Enter");}await page.waitForFunction(()=>!document.querySelector("#dm-refresh").disabled);};
     mode="error";await click();
     assert.match(await status.innerText(),/failed/i);
     assert.equal(await value(),end);
@@ -124,7 +124,7 @@ try {
       console.log("PASS closed page after two batches and resumed from disk on reopening");
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS",width,"automatic recovery, preserved archive, HTTP and omission, keyboard, targeted refresh and modal repaint");
+    console.log("PASS",width,"automatic recovery, preserved archive, HTTP and omission, keyboard or touch, targeted refresh and modal repaint");
     await ctx.close();
   }
 } finally { await browser.close(); }
