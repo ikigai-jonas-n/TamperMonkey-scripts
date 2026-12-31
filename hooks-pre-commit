@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# Git pre-commit hook — bumps versions of modified scripts, regenerates README,
-# then stages the updated scripts and README into the incoming commit.
 # Install once: cp hooks-pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+set -euo pipefail
 ROOT=$(git rev-parse --show-toplevel)
-MSG=$(git log -1 --pretty=%s 2>/dev/null || echo "Update scripts")
+# PR branches remain release-free until the owner merges them.
+[[ "$(git symbolic-ref --quiet --short HEAD || true)" == main ]] || exit 0
 
-echo "[deploy] Auto-deploying scripts (pre-commit)..."
-"$ROOT/deploy.sh" "$MSG" --hook
-
-"$ROOT/generate-readme.sh"
-
-# Stage updated files into this commit
+echo "[deploy] Preparing local main release (pre-commit)..."
+"$ROOT/deploy.sh"
+# deploy.sh already regenerates README; no separate generator is required.
 git add "$ROOT/README.md"
 git add "$ROOT"/*.user.js
